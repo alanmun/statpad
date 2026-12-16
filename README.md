@@ -14,7 +14,7 @@ An always-on shelf dashboard (calendar and weather) for a 2012 Samsung Galaxy No
 | `kiosk/` | The Android app. Shows the page full screen, wakes the screen on camera motion or a bump, recovers from faults, writes the log. |
 | `tablet/` | `provision.sh` sets a tablet up over USB. `statpad-root.sh` is the root script: firewall, CPU cap, self-healing. |
 | `emulator/` | Scripts for a headless Android 9 virtual tablet to develop against. |
-| `tools/` | Layout self-check and the boil font builder. |
+| `tools/` | Layout self-check, the boil and emoji font builders, and the Google Cloud CLI installer. |
 
 ## Running it
 
@@ -67,7 +67,7 @@ tools/selftest.sh
 
 Optional. Without it the calendar is read-only, from the private link.
 
-1. A Google Cloud project with the Calendar API on (project `statpad-7ebdfa`), a published consent screen, and a "Desktop app" sign-in client.
+1. A Google Cloud project with the Calendar API on (project `statpad-7ebdfa`), a published consent screen, and a "Desktop app" sign-in client. `tools/install-gcloud.sh` installs `gcloud`, which can create the project and switch the API on. It is only needed for that, never to run the host.
 2. The client ID and secret go in `host/.env` as `STATPAD_GOOGLE_CLIENT_ID` and `STATPAD_GOOGLE_CLIENT_SECRET`. Restart the host.
 3. On the host machine itself, open `http://127.0.0.1:8787/api/google/connect` once and allow access. The sign-in is saved in `host/data/google.json`. Delete that file to disconnect.
 
