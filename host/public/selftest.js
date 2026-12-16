@@ -83,8 +83,16 @@
     results.push(measure('hourly and advice open'));
     document.getElementById('temp').click();
     document.getElementById('advisory').click();
+    // Drag the strip somewhere, tap a day, and the strip must not move.
+    var stripEl = document.getElementById('strip');
+    stripEl.scrollLeft = 20;
     var card = document.querySelectorAll('.dcard:not(.past)')[2];
-    if (card) { card.click(); results.push(measure('another day selected')); }
+    if (card) {
+      card.click();
+      var r = measure('another day selected');
+      if (stripEl.scrollLeft !== 20) r.problems.push('tapping a day moved the strip from 20 to ' + stripEl.scrollLeft);
+      results.push(r);
+    }
     var past = document.querySelector('.dcard.past');
     if (past) { past.click(); results.push(measure('past day selected')); }
     document.getElementById('drawer').style.transition = 'none';

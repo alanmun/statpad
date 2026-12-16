@@ -287,14 +287,20 @@
         '</span>' + icon(d.kind, 62) + '<span class="dc-high">' + d.high + '°</span><span class="dc-low">' + d.low + '°</span></button>';
     });
     strip += deco(marks, 44, 'strip-deco');
-    setHtml($('strip'), strip);
-    // At rest the strip starts at today or tomorrow. Past days sit off to the
-    // left and appear when it is dragged.
-    if (state.stripDay !== w.todayKey + '|' + day.key) {
-      state.stripDay = w.todayKey + '|' + day.key;
-      var first = $('strip').querySelector('.dcard:not(.past)');
-      if (first) $('strip').scrollLeft = first.offsetLeft - 35;
-      $('strip').__scrolled = $('strip').scrollLeft;
+    // Redrawing the strip must never move it. Wherever it has been dragged
+    // to, it stays there when a day is tapped.
+    var stripEl = $('strip');
+    var keep = stripEl.scrollLeft;
+    setHtml(stripEl, strip);
+    // Only a fresh start puts the strip back at today: the first draw, a new
+    // day at midnight, a new location, or the idle return to today. Past days
+    // then sit off to the left and appear when it is dragged.
+    if (state.stripDay !== w.todayKey) {
+      state.stripDay = w.todayKey;
+      var first = stripEl.querySelector('.dcard:not(.past)');
+      if (first) stripEl.scrollLeft = first.offsetLeft - 35;
+    } else if (stripEl.scrollLeft !== keep) {
+      stripEl.scrollLeft = keep;
     }
 
     if (PROPOSED.sunMoon) {
@@ -799,6 +805,7 @@
     if ((state.selected || state.showHourly || state.showAdvice || state.drawerOpen) &&
         Date.now() - state.lastTouch > RETURN_TO_TODAY_MS) {
       state.selected = null;
+      state.stripDay = '';
       state.showHourly = false;
       state.showAdvice = false;
       openDrawer(false);
