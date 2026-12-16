@@ -140,6 +140,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .ed-choice { display: flex; align-items: center; }
 .ed-actions .ed-choice .btn { padding: 0 20px; margin: 0 14px var(--depth) 0; font-size: 31px; }
 @keyframes statpad-pop { from { opacity: 0; transform: translateX(-26px) scale(0.86); } to { opacity: 1; transform: none; } }
+.ed-choice .btn.pop:not(.danger) { border-color: var(--lav); color: var(--lav); box-shadow: 0 var(--depth) 0 var(--lav); }
 .ed-choice .btn.pop { animation: statpad-pop 190ms ease-out both; transform-origin: left center; }
 .ed-choice .btn.pop:nth-child(2) { animation-delay: 60ms; }
 .ed-choice .btn.pop:nth-child(3) { animation-delay: 120ms; }
