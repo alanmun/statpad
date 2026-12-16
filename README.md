@@ -14,7 +14,7 @@ An always-on shelf dashboard (calendar and weather) for a 2012 Samsung Galaxy No
 | `kiosk/` | The Android app. Shows the page full screen, wakes the screen on camera motion or a bump, recovers from faults, writes the log. |
 | `tablet/` | `provision.sh` sets a tablet up over USB. `statpad-root.sh` is the root script: firewall, CPU cap, self-healing. |
 | `emulator/` | Scripts for a headless Android 9 virtual tablet to develop against. |
-| `tools/` | Layout self-check, the boil and emoji font builders, and the Google Cloud CLI installer. |
+| `tools/` | Layout self-check, the boil and emoji font builders, and installers for the Android SDK and the Google Cloud CLI. |
 
 ## Running it
 
@@ -27,6 +27,8 @@ cp .env.example .env    # then fill in, or leave as is for sample data
 npm start               # page at http://localhost:8787
 npm test
 ```
+
+The app and the virtual tablet need JDK 17 and the Android SDK. `tools/install-android-sdk.sh` puts both in the home folder if they are missing.
 
 Virtual tablet (no window ever opens):
 
