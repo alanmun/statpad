@@ -233,6 +233,15 @@
         if (pane.querySelectorAll('.ed-choice .btn.danger').length !== 3) edp.push('Delete on a repeating event did not become three choices');
         click('day:-1');
       }
+      // Changing how often it repeats leaves no "just this one".
+      st.draft.repeats = true;
+      st.draft.repeat0 = 'biweekly'; st.draft.repeat = 'biweekly';
+      click('repeat:monthly');
+      if (!pane.querySelector('[data-ed="repeat:monthly"]').classList.contains('on')) edp.push('the repeat choice did not take');
+      click('save');
+      if (pane.querySelectorAll('.ed-choice .btn').length !== 2 || pane.querySelector('[data-ed="scope:one"]')) edp.push('a changed repeat still offers just this one');
+      click('repeat:biweekly');
+      st.draft.repeat0 = 'none'; st.draft.repeat = 'none';
       st.draft.repeats = false;
       window.statpad.renderAll();
       if (!document.getElementById('ed-title') || document.getElementById('ed-title').value !== 'Typed') edp.push('a background refresh wiped the editor');
@@ -247,6 +256,10 @@
     var plus = document.querySelector('.ev-new');
     if (!plus) edp.push('no new-event button');
     else {
+      var pb2 = plus.getBoundingClientRect();
+      var ab = document.getElementById('agenda').getBoundingClientRect();
+      if (Math.abs((pb2.left + pb2.right) / 2 - (ab.left + ab.right) / 2) > 6) edp.push('the new-event button is not centered');
+      if (plus.scrollWidth > plus.clientWidth) edp.push('the new-event label touches its border');
       plus.click();
       if (!st.draft || st.draft.eventId || pane.querySelector('[data-ed="delete"]')) edp.push('the new-event button did not open a blank event');
       click('save');

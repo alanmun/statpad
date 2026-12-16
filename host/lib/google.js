@@ -23,6 +23,39 @@ const WINDOW_DAYS = 14;
 const MAX_REMINDERS = 5;
 const MAX_REMINDER_MINUTES = 40320; // four weeks, Google's own limit
 
+// How often an event repeats, as the dashboard offers it. A rule that is none
+// of these (every third Tuesday, several weekdays) is "custom": shown, and left
+// exactly as it is unless another choice is picked.
+const REPEAT_RULES = { daily: 'FREQ=DAILY', weekly: 'FREQ=WEEKLY', biweekly: 'FREQ=WEEKLY;INTERVAL=2', monthly: 'FREQ=MONTHLY', yearly: 'FREQ=YEARLY' };
+
+export function repeatOf(recurrence) {
+  const rules = (recurrence || []).filter((line) => line.startsWith('RRULE:'));
+  if (!rules.length) return 'none';
+  if (rules.length > 1) return 'custom';
+  const p = {};
+  for (const part of rules[0].slice(6).split(';')) {
+    const [k, v] = part.split('=');
+    if (k) p[k.toUpperCase()] = v || '';
+  }
+  const every = Number(p.INTERVAL || 1);
+  const plainDay = !p.BYDAY || /^[A-Z]{2}$/.test(p.BYDAY);
+  const extra = Object.keys(p).some((k) => !['FREQ', 'INTERVAL', 'BYDAY', 'BYMONTHDAY', 'BYMONTH', 'COUNT', 'UNTIL', 'WKST'].includes(k));
+  if (extra || !plainDay) return 'custom';
+  if (p.FREQ === 'DAILY' && every === 1) return 'daily';
+  if (p.FREQ === 'WEEKLY' && every === 1) return 'weekly';
+  if (p.FREQ === 'WEEKLY' && every === 2) return 'biweekly';
+  if (p.FREQ === 'MONTHLY' && every === 1 && !p.BYDAY) return 'monthly';
+  if (p.FREQ === 'YEARLY' && every === 1 && !p.BYDAY) return 'yearly';
+  return 'custom';
+}
+
+// The rule lines for a choice, keeping the date an existing series ends on.
+function ruleLines(repeat, oldRecurrence) {
+  if (repeat === 'none') return [];
+  const until = /UNTIL=[0-9TZ]+/i.exec((oldRecurrence || []).join(';'));
+  return [`RRULE:${REPEAT_RULES[repeat]}${until ? `;${until[0]}` : ''}`];
+}
+
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 export function createGoogle(config, { fetchImpl = fetch, file = null } = {}) {
@@ -176,6 +209,18 @@ export function createGoogle(config, { fetchImpl = fetch, file = null } = {}) {
       const page = await call('GET', `/calendars/${encodeURIComponent(cal.id)}/events?${q}`);
       for (const item of page.items || []) events.push({ calendarId: cal.id, ...item });
     }));
+    // A repeating event's rule is held by the series, not by each occurrence.
+    const series = new Map();
+    for (const e of events) if (e.recurringEventId) series.set(`${e.calendarId}\n${e.recurringEventId}`, null);
+    await Promise.all([...series.keys()].map(async (key) => {
+      const [calendarId, id] = key.split('\n');
+      try {
+        series.set(key, repeatOf((await call('GET', eventPath(calendarId, id))).recurrence));
+      } catch {
+        series.set(key, 'custom');
+      }
+    }));
+    for (const e of events) e.repeat = e.recurringEventId ? series.get(`${e.calendarId}\n${e.recurringEventId}`) : 'none';
     known = { calendars, events };
     return known;
   }
@@ -218,9 +263,14 @@ export function createGoogle(config, { fetchImpl = fetch, file = null } = {}) {
     const primary = known.calendars.find((c) => c.primary && c.writable);
     const cal = input && input.calendarId ? writable(input.calendarId) : primary;
     if (!body || !cal) return false;
+    const repeat = pickedRepeat(input);
+    if (repeat && repeat !== 'none') body.recurrence = ruleLines(repeat);
     await call('POST', `/calendars/${encodeURIComponent(cal.id)}/events`, body);
     return true;
   }
+
+  // The repeat choice sent by the page, when it is one that can be written.
+  const pickedRepeat = (input) => (input.repeat === 'none' || Object.keys(REPEAT_RULES).includes(input.repeat) ? input.repeat : '');
 
   const eventPath = (calendarId, eventId) => `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
   const keyOf = (when, tz) => when.date || dayKey(new Date(when.dateTime), tz);
@@ -268,12 +318,26 @@ export function createGoogle(config, { fetchImpl = fetch, file = null } = {}) {
     const item = body && writable(input.calendarId) ? shown(input.calendarId, input.eventId) : null;
     if (!item) return false;
     const scope = scopeOf(input, item);
+    const repeat = pickedRepeat(input);
+    const reruled = Boolean(repeat) && repeat !== item.repeat;
+    if (!item.recurringEventId) {
+      if (reruled) body.recurrence = ruleLines(repeat);
+      await call('PATCH', eventPath(input.calendarId, input.eventId), body);
+      return true;
+    }
     if (scope === 'one') {
+      // One occurrence cannot repeat differently from the rest of its series.
+      if (reruled) return false;
       await call('PATCH', eventPath(input.calendarId, input.eventId), body);
       return true;
     }
     const master = await call('GET', eventPath(input.calendarId, item.recurringEventId));
     const occurrence = item.originalStartTime || item.start;
+    if (reruled && repeat === 'none' && (scope === 'all' || sameMoment(occurrence, master.start))) {
+      // The whole series becomes this one event, on the day that was opened.
+      await call('PATCH', eventPath(input.calendarId, master.id), { ...body, recurrence: [] });
+      return true;
+    }
     if (scope === 'all' || sameMoment(occurrence, master.start)) {
       // The series keeps its own first day. Only the shift asked for (a later
       // day, another time, a new length) is carried over to it.
@@ -291,14 +355,15 @@ export function createGoogle(config, { fetchImpl = fetch, file = null } = {}) {
         const moved = new Date(Date.parse(`${iso}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}Z`) + shiftMs);
         return `UNTIL=${moved.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`;
       }));
-      if (shiftMs && recurrence.join() !== (master.recurrence || []).join()) whole.recurrence = recurrence;
+      if (reruled) whole.recurrence = ruleLines(repeat, recurrence);
+      else if (shiftMs && recurrence.join() !== (master.recurrence || []).join()) whole.recurrence = recurrence;
       await call('PATCH', eventPath(input.calendarId, master.id), whole);
       return true;
     }
     // This and the ones after it: a new series from here on, then the old one
     // is ended just before. In that order, so a failure half way leaves a
     // double rather than a hole.
-    const recurrence = await ruleFrom(input.calendarId, master, occurrence);
+    const recurrence = reruled ? ruleLines(repeat, master.recurrence) : await ruleFrom(input.calendarId, master, occurrence);
     await call('POST', `/calendars/${encodeURIComponent(input.calendarId)}/events`, { ...body, description: master.description, recurrence });
     await call('PATCH', eventPath(input.calendarId, master.id), { recurrence: endedBefore(master.recurrence, occurrence) });
     return true;
@@ -397,6 +462,7 @@ export function normalizeGoogle(raw, config, now = new Date(), linkText = '') {
       // the like are Google's own and are left alone.
       canEdit: cal.writable && (!item.eventType || item.eventType === 'default'),
       repeats: Boolean(item.recurringEventId),
+      repeat: item.repeat || 'none',
       startKey: e.startKey,
       endKey: e.endKey,
       startMin: e.startMin,

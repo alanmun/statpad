@@ -450,7 +450,7 @@ test('google: sign-in, reading every ticked calendar, and which events may be ch
   assert.deepEqual(days.map((d) => d.key), ['2026-12-16', '2026-12-17', '2026-12-18']);
   const dentist = days[0].events[0];
   assert.equal(dentist.timeLabel, '3:00 PM');
-  assert.deepEqual(dentist.edit, { calendarId: 'me@example.com', eventId: 'ev1', calendar: 'Mine', canEdit: true, repeats: false, startKey: '2026-12-16', endKey: '2026-12-16', startMin: 900, endMin: 960, reminders: [30] });
+  assert.deepEqual(dentist.edit, { calendarId: 'me@example.com', eventId: 'ev1', calendar: 'Mine', canEdit: true, repeats: false, repeat: 'none', startKey: '2026-12-16', endKey: '2026-12-16', startMin: 900, endMin: 960, reminders: [30] });
   assert.equal(days[1].events[0].edit.canEdit, false);
   assert.equal(days[1].events[0].edit.endKey, '2026-12-18');
 
@@ -531,4 +531,44 @@ test('google: a change to a repeating event can cover one, the rest, or all of t
   // An event that does not repeat ignores the choice.
   await g.updateEvent({ ...edit, eventId: 'ev1', scope: 'all' }, cfg.tz);
   assert.match(sent()[6].url, /events\/ev1$/);
+});
+
+test('google: how often an event repeats can be read and changed', async () => {
+  const { createGoogle, normalizeGoogle, repeatOf } = await import('../lib/google.js');
+  assert.equal(repeatOf(['RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=SA']), 'biweekly');
+  assert.equal(repeatOf(['RRULE:FREQ=MONTHLY;UNTIL=20270101T000000Z']), 'monthly');
+  assert.equal(repeatOf(['RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR']), 'custom');
+  assert.equal(repeatOf(['RRULE:FREQ=MONTHLY;BYDAY=2TU']), 'custom');
+  assert.equal(repeatOf(undefined), 'none');
+
+  const calls = [];
+  const cfg = loadConfig({ STATPAD_TZ: 'America/New_York', STATPAD_GOOGLE_CLIENT_ID: 'id', STATPAD_GOOGLE_CLIENT_SECRET: 'secret' });
+  const g = createGoogle(cfg, { fetchImpl: fakeGoogle(calls) });
+  const u = new URL(g.beginConnect('http://127.0.0.1:1/cb'));
+  await g.finishConnect(new URLSearchParams({ state: u.searchParams.get('state'), code: 'c' }));
+  const now = new Date('2026-12-16T14:00:00Z');
+  const days = normalizeGoogle(await g.loadEvents(now), cfg, now);
+  assert.equal(days[2].events.find((e) => e.title === 'Standup').edit.repeat, 'weekly');
+  const sent = () => calls.filter((c) => ['POST', 'PATCH', 'DELETE'].includes(c.method) && c.url.includes('/calendar/v3/'));
+  const edit = { calendarId: 'me@example.com', eventId: 'm1_20261218T150000Z', title: 'Standup', startKey: '2026-12-18', endKey: '2026-12-18', startMin: 600, endMin: 630 };
+
+  // One occurrence cannot take a rule of its own.
+  assert.equal(await g.updateEvent({ ...edit, scope: 'one', repeat: 'monthly' }, cfg.tz), false);
+  assert.equal(sent().length, 0);
+  // From here on monthly: a new monthly series, the weekly one ends before it.
+  await g.updateEvent({ ...edit, scope: 'future', repeat: 'monthly' }, cfg.tz);
+  assert.deepEqual(JSON.parse(sent()[0].body).recurrence, ['RRULE:FREQ=MONTHLY']);
+  assert.deepEqual(JSON.parse(sent()[1].body), { recurrence: ['RRULE:FREQ=WEEKLY;UNTIL=20261218T145959Z'] });
+  // The whole series, from its own first day.
+  await g.updateEvent({ ...edit, scope: 'all', repeat: 'biweekly' }, cfg.tz);
+  assert.deepEqual(JSON.parse(sent()[2].body).recurrence, ['RRULE:FREQ=WEEKLY;INTERVAL=2']);
+  assert.equal(JSON.parse(sent()[2].body).start.dateTime, '2026-12-04T10:00:00');
+  // Unchanged choice leaves the rule alone.
+  await g.updateEvent({ ...edit, scope: 'all', repeat: 'weekly' }, cfg.tz);
+  assert.equal('recurrence' in JSON.parse(sent()[3].body), false);
+  // A plain event made to repeat, and a new one that repeats.
+  await g.updateEvent({ ...edit, eventId: 'ev1', repeat: 'yearly' }, cfg.tz);
+  assert.deepEqual(JSON.parse(sent()[4].body).recurrence, ['RRULE:FREQ=YEARLY']);
+  await g.createEvent({ title: 'New', startKey: '2026-12-20', endKey: '2026-12-20', startMin: 60, endMin: 120, repeat: 'daily' }, cfg.tz);
+  assert.deepEqual(JSON.parse(sent()[5].body).recurrence, ['RRULE:FREQ=DAILY']);
 });

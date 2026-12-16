@@ -223,6 +223,7 @@
   // ---------- changing an event (needs the Google connection on the host) ----------
 
   var REMINDER_CHOICES = [[0, 'At start'], [10, '10m'], [30, '30m'], [60, '1h'], [1440, '1d']];
+  var REPEAT_CHOICES = [['none', 'Never'], ['daily', 'Day'], ['weekly', 'Week'], ['biweekly', '2 wk'], ['monthly', 'Month'], ['yearly', 'Year']];
   var LAST_SLOT = 1425; // 11:45 PM
 
   function canEdit(ev) {
@@ -272,6 +273,7 @@
     return {
       eventId: e.eventId, calendarId: e.calendarId, repeats: e.repeats, title: ev.title, where: ev.where, notes: ev.notes,
       allDay: ev.allDay, startKey: e.startKey, endKey: e.endKey, startMin: e.startMin, endMin: e.endMin,
+      repeat: e.repeat || 'none', repeat0: e.repeat || 'none',
       reminders: e.reminders.slice(), msg: '', busy: false, sure: false, choose: ''
     };
   }
@@ -282,6 +284,7 @@
     return {
       eventId: '', calendarId: '', repeats: false, title: '', where: '', notes: '',
       allDay: false, startKey: now.key, endKey: now.key, startMin: start, endMin: start + 60,
+      repeat: 'none', repeat0: 'none',
       reminders: [30], msg: '', busy: false, sure: false, choose: ''
     };
   }
@@ -307,12 +310,17 @@
     choices.sort(function (a, b) { return a - b; });
     html += '<div class="ed-row wrap"><span class="ed-label">Remind</span>';
     choices.forEach(function (m) { html += edBtn('rem:' + m, reminderLabel(m), d.reminders.indexOf(m) >= 0 ? 'on' : ''); });
+    html += '</div><div class="ed-row tight"><span class="ed-label">Repeat</span>';
+    REPEAT_CHOICES.forEach(function (c) { html += edBtn('repeat:' + c[0], c[1], d.repeat === c[0] ? 'on' : ''); });
+    // A rule the dashboard cannot describe. It is kept unless another is picked.
+    if (d.repeat0 === 'custom') html += edBtn('repeat:custom', 'Own', d.repeat === 'custom' ? 'on' : '');
     html += '</div><input id="ed-where" class="ed-input" type="text" maxlength="200" placeholder="Where" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(d.where) + '">' +
       '<div class="ed-actions">';
     if (d.choose && !d.busy) {
       // A repeating event: Save or Delete opens into these three.
       var tone = d.choose === 'delete' ? 'danger pop' : 'pop';
-      html += '<div class="ed-choice">' + edBtn('scope:one', 'Just this one', tone) + edBtn('scope:future', 'This and future', tone) + edBtn('scope:all', 'All', tone) + '</div></div>';
+      // How often it repeats belongs to the series, never to one occurrence.
+      html += '<div class="ed-choice">' + (d.choose === 'save' && d.repeat !== d.repeat0 ? '' : edBtn('scope:one', 'Just this one', tone)) + edBtn('scope:future', 'This and future', tone) + edBtn('scope:all', 'All', tone) + '</div></div>';
       if (d.notes) html += '<div class="ep-label">Notes</div><div class="ep-text">' + linked(d.notes) + '</div>';
       setHtml(pane, html);
       pane.classList.add('editing');
@@ -320,7 +328,7 @@
       return;
     }
     html += edBtn('save', d.busy ? (d.choose === 'delete' ? 'Deleting' : 'Saving') : 'Save') +
-      (d.msg ? '<span class="ed-msg">' + esc(d.msg) + '</span>' : '<span class="ed-msg quiet">' + (d.repeats ? 'Repeats.' : '') + '</span>') +
+      (d.msg ? '<span class="ed-msg">' + esc(d.msg) + '</span>' : '<span class="ed-msg quiet"></span>') +
       // Far from Save, and it asks again before it deletes.
       (d.eventId ? edBtn('delete', d.sure ? 'Really delete?' : 'Delete', 'danger') : '') + '</div>';
     if (d.notes) html += '<div class="ep-label">Notes</div><div class="ep-text">' + linked(d.notes) + '</div>';
@@ -369,6 +377,8 @@
     } else if (bits[0] === 'end') {
       var end = clampMin(d.endMin + n);
       if (d.endKey > d.startKey || end >= d.startMin) d.endMin = end;
+    } else if (bits[0] === 'repeat') {
+      d.repeat = bits[1];
     } else if (bits[0] === 'rem') {
       var at = d.reminders.indexOf(n);
       if (at >= 0) d.reminders.splice(at, 1);
@@ -401,7 +411,7 @@
     renderEditor();
     var body = {
       calendarId: d.calendarId, eventId: d.eventId, scope: scope || 'one', title: d.title.trim(), where: d.where.trim(), allDay: d.allDay,
-      startKey: d.startKey, endKey: d.endKey, startMin: d.startMin, endMin: d.endMin, reminders: d.reminders
+      startKey: d.startKey, endKey: d.endKey, startMin: d.startMin, endMin: d.endMin, reminders: d.reminders, repeat: d.repeat
     };
     request('POST', url, JSON.stringify(body), function (answer, raw) {
       if (state.draft !== d) return; // closed while saving
