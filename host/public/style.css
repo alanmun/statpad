@@ -27,7 +27,7 @@ html, body {
   overflow: hidden;
   -webkit-user-select: none;
   user-select: none;
-  font-family: "StatpadHand", "Comic Neue", "Comic Sans MS", sans-serif;
+  font-family: "StatpadHand", "StatpadEmoji", "Comic Neue", "Comic Sans MS", sans-serif;
   font-size: 28px;
   line-height: 1.15;
 }
@@ -37,9 +37,15 @@ html, body {
 @font-face { font-family: "StatpadHand0"; src: url("fonts/hand-0.woff2") format("woff2"); }
 @font-face { font-family: "StatpadHand1"; src: url("fonts/hand-1.woff2") format("woff2"); }
 @font-face { font-family: "StatpadHand2"; src: url("fonts/hand-2.woff2") format("woff2"); }
-#root.boil-0 { font-family: "StatpadHand0", "Comic Neue", "Comic Sans MS", sans-serif; }
-#root.boil-1 { font-family: "StatpadHand1", "Comic Neue", "Comic Sans MS", sans-serif; }
-#root.boil-2 { font-family: "StatpadHand2", "Comic Neue", "Comic Sans MS", sans-serif; }
+/* Emoji, as Twitter and Discord draw them. Fetched only when some text has one.
+   The range leaves digits and plain symbols to the fonts around it. */
+@font-face {
+  font-family: "StatpadEmoji"; src: url("fonts/emoji.woff2") format("woff2");
+  unicode-range: U+200D, U+203C, U+2049, U+20E3, U+2139, U+2194-21AA, U+231A-2B55, U+3030-3299, U+FE0F, U+1F000-1FAFF, U+E0020-E007F;
+}
+#root.boil-0 { font-family: "StatpadHand0", "StatpadEmoji", "Comic Neue", "Comic Sans MS", sans-serif; }
+#root.boil-1 { font-family: "StatpadHand1", "StatpadEmoji", "Comic Neue", "Comic Sans MS", sans-serif; }
+#root.boil-2 { font-family: "StatpadHand2", "StatpadEmoji", "Comic Neue", "Comic Sans MS", sans-serif; }
 
 /* The page is drawn on a fixed 1280 x 800 canvas, the tablet's exact screen.
    On any other size of window the whole canvas is scaled to fit (see fit() in
@@ -69,23 +75,25 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 
 /* ---------- left: clock and agenda ---------- */
 
-/* The clock is as large as the column allows, to be read from across the room.
-   Scrolling the agenda shrinks it and slides the date up, by the distance
-   scrolled, up to --fold. The agenda itself always has its full, scrolled
-   height and starts with --fold of empty space, so nothing is ever laid out
-   again: placeClock() in app.js only sets two transforms. */
+/* The date sits on top and stays put. The clock under it is as large as the
+   column allows, to be read from across the room. Scrolling the agenda shrinks
+   the clock by the distance scrolled, up to --fold. The agenda itself always
+   has its full, scrolled height and starts with --fold of empty space, so
+   nothing is ever laid out again: placeClock() in app.js only sets two
+   transforms. */
 #left { position: relative; width: 40%; height: 100%; --fold: 110px; }
 
+#dateline { position: absolute; left: 36px; right: 30px; top: 17px; height: 56px; display: flex; align-items: center; white-space: nowrap; pointer-events: none; }
 /* This box is exactly the digits: 200 px tall. A two-digit hour needs a
    smaller font to fit across, and is stretched back to the same height. */
-#clock { position: absolute; left: 28px; top: 32px; width: 462px; height: 200px; transform-origin: 6px 0; will-change: transform; pointer-events: none; }
+#clock { position: absolute; left: 28px; top: 88px; width: 462px; height: 200px; transform-origin: 6px 0; will-change: transform; pointer-events: none; }
 #time { position: absolute; left: 0; top: -60px; font-size: 278px; line-height: 1; white-space: nowrap; transform-origin: 0 0; transform: scaleY(1.082); }
 #time.wide { font-size: 231px; transform: scaleY(1.302); }
 #time .colon { margin: 0 -0.02em; }
+/* Black, behind the date and clock and moving with the clock's lower edge. It
+   hides an event that a fast flick carries too far up for a frame. */
+#cover { position: absolute; left: 0; right: 0; top: 0; height: 298px; background: var(--bg); will-change: transform; pointer-events: none; }
 
-#dateline { position: absolute; left: 36px; right: 30px; top: 242px; height: 56px; display: flex; align-items: center; white-space: nowrap; background: var(--bg); will-change: transform; pointer-events: none; }
-/* Hides an event that a fast flick carries past the date for a frame. */
-#dateline::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 130px; background: var(--bg); }
 #date { font-size: 46px; margin-left: 4px; }
 #ampm { font-size: 44px; margin-left: auto; color: var(--dim); }
 #sky { margin-left: 14px; color: var(--sun); }

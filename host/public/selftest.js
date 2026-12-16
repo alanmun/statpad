@@ -34,7 +34,8 @@
     });
     if (overlaps(rect($('ampm')), rect($('sky')))) out.problems.push('clock overlaps the sun/moon icon');
     if (overlaps(rect($('date')), rect($('ampm')))) out.problems.push('date overlaps AM/PM');
-    if ($('agenda').scrollTop === 0 && rect($('dateline')).b > rect($('agenda').firstElementChild).t) out.problems.push('date overlaps the first event');
+    if (overlaps(rect($('dateline')), rect($('clock')))) out.problems.push('date overlaps the clock');
+    if ($('agenda').scrollTop === 0 && rect($('clock')).b > rect($('agenda').firstElementChild).t) out.problems.push('clock overlaps the first event');
     if ($('conditions').offsetHeight && overlaps(rect($('conditions')), rect($('strip')))) out.problems.push('conditions overlap the day strip');
     if (!$('hourly').hidden && overlaps(rect($('hourly')), rect($('strip')))) out.problems.push('hourly graph overlaps the day strip');
     if (!$('hourly').hidden && rect($('hourly')).b - rect($('hourly')).t < 120) out.problems.push('hourly graph is squeezed to ' + (rect($('hourly')).b - rect($('hourly')).t) + 'px');
@@ -320,11 +321,11 @@
       list.scrollTop = top;
       list.dispatchEvent(new Event('scroll'));
       var c = get('clock').getBoundingClientRect();
-      var d = get('dateline').getBoundingClientRect();
+      var d = get('cover').getBoundingClientRect();
       if (list.scrollTop !== top) ck.push('the agenda is too short to test a scroll of ' + top);
-      if (c.bottom > d.top) ck.push('the clock runs into the date at ' + top);
-      if (top >= 110 && d.bottom > list.getBoundingClientRect().top) ck.push('the date covers events at ' + top);
-      if (top < 110 && d.bottom > list.firstElementChild.getBoundingClientRect().top) ck.push('the date covers the first event at ' + top);
+      if (c.bottom > d.bottom) ck.push('the clock pokes out of its cover at ' + top);
+      if (top >= 110 && d.bottom > list.getBoundingClientRect().top) ck.push('the clock covers events at ' + top);
+      if (top < 110 && d.bottom > list.firstElementChild.getBoundingClientRect().top) ck.push('the clock covers the first event at ' + top);
       return Math.round(c.height) + '/' + Math.round(d.bottom);
     });
     results.push({ label: 'clock folds with the agenda', problems: ck, widest: widest, tightest: Math.round(tightest), folds: folds });

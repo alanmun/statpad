@@ -117,7 +117,7 @@
     if (by === folded) return;
     folded = by;
     $('clock').style.transform = 'scale(' + (1 - by / CLOCK_HEIGHT) + ')';
-    $('dateline').style.transform = 'translateY(' + -by + 'px)';
+    $('cover').style.transform = 'translateY(' + -by + 'px)';
   }
   $('agenda').addEventListener('scroll', placeClock, { passive: true });
 
