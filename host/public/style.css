@@ -114,6 +114,28 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 #event-pane .ep-title { font-size: 76px; line-height: 1.08; margin: 14px 0 30px 0; }
 #event-pane .ep-label { font-size: 30px; color: var(--dim); margin-top: 22px; }
 #event-pane .ep-text { font-size: 38px; line-height: 1.2; overflow-wrap: break-word; word-wrap: break-word; }
+/* Editing an event, in the same pane. */
+.ed-input {
+  display: block; width: 100%; box-sizing: border-box; height: 64px; margin: 8px 0 10px 0; padding: 0 18px;
+  font: inherit; font-size: 34px; color: var(--ink); background: var(--bg);
+  border: 3px solid var(--ink); border-radius: 16px; outline: none;
+  -webkit-user-select: text; user-select: text;
+}
+.ed-input.ed-title { height: 82px; font-size: 48px; margin: 0 0 16px 0; }
+.ed-input:focus { border-color: var(--lav); }
+.ed-input::placeholder { color: #666; }
+.ed-row { display: flex; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.ed-label { flex: 0 0 130px; font-size: 32px; color: var(--dim); }
+.ed-row .btn { min-width: 84px; height: 56px; padding: 0 16px; margin-right: 12px; font-size: 30px; }
+.ed-value { font-size: 36px; min-width: 190px; text-align: center; margin-right: 12px; white-space: nowrap; }
+.ed-value.wide { min-width: 250px; }
+.ed-actions { display: flex; align-items: center; margin-top: 12px; }
+#event-pane.editing { padding-top: 26px; }
+.ed-actions .btn { height: 70px; padding: 0 34px; margin-right: 18px; font-size: 36px; }
+.ed-actions .btn.danger { border-color: var(--red); color: var(--red); box-shadow: 0 var(--depth) 0 var(--red); }
+.ed-msg { font-size: 30px; color: var(--red); }
+.ed-msg.quiet { color: var(--dim); }
+.ev-new { display: block; height: 62px; padding: 0 22px; margin: 26px 0 10px 2px; font-size: 32px; }
 #event-pane .ep-link { color: var(--lav); text-decoration: underline; }
 .empty { font-size: 38px; color: var(--dim); margin-top: 10px; }
 
@@ -242,8 +264,8 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 
 #edge { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; z-index: 20; }
 #drawer {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 25;
-  background: var(--bg); border-top: 4px solid var(--ink); border-radius: 26px 26px 0 0;
+  position: absolute; left: 14px; right: 14px; bottom: 0; z-index: 25;
+  background: var(--bg); border: 4px solid var(--ink); border-bottom: 0; border-radius: 26px 26px 0 0;
   padding: 22px 40px 30px 40px;
   transform: translateY(105%);
   transition: transform 180ms ease-out;

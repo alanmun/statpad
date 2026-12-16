@@ -12,7 +12,7 @@
   var PROPOSED = {
     countdown: true,       // "(26m)" on an event that starts soon
     sunMoon: true,         // sun or moon beside the clock
-    hideTodayHeading: false, // spec v1.0 keeps a date heading for every day
+    hideTodayHeading: true, // spec v1.0 keeps a date heading for every day
     fastBoilWhenCritical: true,
   };
 
@@ -148,6 +148,8 @@
           esc(ev.title) + '</span>' + count + '</div>';
       }
     }
+    // Only with the Google connection, which is what makes changes possible.
+    if (data.calendar && data.calendar.canEdit) html += '<button type="button" class="btn ev-new" data-new="1">+ New event</button>';
     if (html && state.decorSet) html += '<div class="ag-end">' + deco(0, 40, 'drop-a') + deco(1, 52, 'drop-b') + deco(2, 40, 'drop-c') + '</div>';
     if (!html) {
       html = '<div class="empty">' + (data.status.calendar.ok ? 'Nothing coming up.' : 'Calendar unavailable.') + '</div>';
@@ -183,6 +185,10 @@
 
   function renderEvent() {
     var pane = $('event-pane');
+    // While an event is being edited the pane belongs to the editor, so a
+    // background refresh never wipes what is being typed.
+    if (state.draft) return;
+    pane.classList.remove('editing');
     var found = state.eventId ? findEvent(state.eventId) : null;
     if (!found) {
       // Also covers an event that vanished from the calendar while open.
@@ -203,10 +209,192 @@
 
   function openEvent(id) {
     state.eventId = id || '';
+    state.draft = null;
+    var found = id ? findEvent(id) : null;
+    if (found && canEdit(found.ev)) {
+      state.draft = draftFor(found.ev);
+      renderEditor();
+    }
     renderEvent();
     $('event-pane').scrollTop = 0;
     renderAgenda();
   }
+
+  // ---------- changing an event (needs the Google connection on the host) ----------
+
+  var REMINDER_CHOICES = [[0, 'At start'], [10, '10 min'], [30, '30 min'], [60, '1 hour'], [1440, '1 day']];
+  var LAST_SLOT = 1425; // 11:45 PM
+
+  function canEdit(ev) {
+    return Boolean(state.data.calendar && state.data.calendar.canEdit && ev.edit && ev.edit.canEdit);
+  }
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n); }
+
+  function minLabel(min) {
+    var h = Math.floor(min / 60);
+    return (h % 12 === 0 ? 12 : h % 12) + ':' + pad2(min % 60) + ' ' + (h < 12 ? 'AM' : 'PM');
+  }
+
+  function keyLabel(key) {
+    return new Date(key + 'T00:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+
+  function shiftKey(key, days) {
+    var d = new Date(key + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function reminderLabel(min) {
+    for (var i = 0; i < REMINDER_CHOICES.length; i += 1) if (REMINDER_CHOICES[i][0] === min) return REMINDER_CHOICES[i][1];
+    if (min % 1440 === 0) return min / 1440 + ' days';
+    if (min % 60 === 0) return min / 60 + ' hours';
+    return min + ' min';
+  }
+
+  // Now, in the home time zone, as a day key and minutes into the day.
+  function homeNow() {
+    var parts = {};
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: state.data.tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+        .formatToParts(new Date()).forEach(function (p) { parts[p.type] = p.value; });
+    } catch (e) { /* fall through to the device clock */ }
+    if (!parts.year) {
+      var n = new Date();
+      return { key: n.getFullYear() + '-' + pad2(n.getMonth() + 1) + '-' + pad2(n.getDate()), min: n.getHours() * 60 + n.getMinutes() };
+    }
+    return { key: parts.year + '-' + parts.month + '-' + parts.day, min: (Number(parts.hour) % 24) * 60 + Number(parts.minute) };
+  }
+
+  function draftFor(ev) {
+    var e = ev.edit;
+    return {
+      eventId: e.eventId, calendarId: e.calendarId, repeats: e.repeats, title: ev.title, where: ev.where, notes: ev.notes,
+      allDay: ev.allDay, startKey: e.startKey, endKey: e.endKey, startMin: e.startMin, endMin: e.endMin,
+      reminders: e.reminders.slice(), msg: '', busy: false, sure: false
+    };
+  }
+
+  function newDraft() {
+    var now = homeNow();
+    var start = Math.min(LAST_SLOT - 45, Math.ceil((now.min + 1) / 60) * 60);
+    return {
+      eventId: '', calendarId: '', repeats: false, title: '', where: '', notes: '',
+      allDay: false, startKey: now.key, endKey: now.key, startMin: start, endMin: start + 60,
+      reminders: [30], msg: '', busy: false, sure: false
+    };
+  }
+
+  function edBtn(what, label, cls) {
+    return '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-ed="' + what + '">' + label + '</button>';
+  }
+
+  function renderEditor() {
+    var d = state.draft;
+    var pane = $('event-pane');
+    var html = '<input id="ed-title" class="ed-input ed-title" type="text" maxlength="200" placeholder="Title" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(d.title) + '">' +
+      '<div class="ed-row"><span class="ed-label">Day</span>' + edBtn('day:-1', '-') + '<span class="ed-value wide">' + esc(keyLabel(d.startKey)) + '</span>' + edBtn('day:1', '+') +
+      edBtn('allday', 'All day', d.allDay ? 'on' : '') + '</div>';
+    if (d.allDay) {
+      html += '<div class="ed-row"><span class="ed-label">Until</span>' + edBtn('endday:-1', '-') + '<span class="ed-value wide">' + esc(keyLabel(d.endKey)) + '</span>' + edBtn('endday:1', '+') + '</div>';
+    } else {
+      html += '<div class="ed-row"><span class="ed-label">Starts</span>' + edBtn('start:-60', '-1h') + edBtn('start:-15', '-15') + '<span class="ed-value">' + minLabel(d.startMin) + '</span>' + edBtn('start:15', '+15') + edBtn('start:60', '+1h') + '</div>' +
+        '<div class="ed-row"><span class="ed-label">Ends</span>' + edBtn('end:-60', '-1h') + edBtn('end:-15', '-15') + '<span class="ed-value">' + minLabel(d.endMin) + (d.endKey > d.startKey ? ', ' + esc(keyLabel(d.endKey)) : '') + '</span>' + edBtn('end:15', '+15') + edBtn('end:60', '+1h') + '</div>';
+    }
+    var choices = REMINDER_CHOICES.map(function (c) { return c[0]; });
+    d.reminders.forEach(function (m) { if (choices.indexOf(m) < 0) choices.push(m); });
+    choices.sort(function (a, b) { return a - b; });
+    html += '<div class="ed-row"><span class="ed-label">Remind</span>';
+    choices.forEach(function (m) { html += edBtn('rem:' + m, reminderLabel(m), d.reminders.indexOf(m) >= 0 ? 'on' : ''); });
+    html += '</div><input id="ed-where" class="ed-input" type="text" maxlength="200" placeholder="Where" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(d.where) + '">' +
+      '<div class="ed-actions">' + edBtn('save', d.busy ? 'Saving' : 'Save') +
+      (d.eventId ? edBtn('delete', d.sure ? 'Really delete?' : 'Delete', 'danger') : '') +
+      (d.msg ? '<span class="ed-msg">' + esc(d.msg) + '</span>' : '<span class="ed-msg quiet">' + (d.repeats ? 'Changes only this one of the series.' : '') + '</span>') + '</div>';
+    if (d.notes) html += '<div class="ep-label">Notes</div><div class="ep-text">' + linked(d.notes) + '</div>';
+    setHtml(pane, html);
+    pane.classList.add('editing');
+    pane.hidden = false;
+  }
+
+  // Typed text lives in the fields until something redraws the editor.
+  function keepTyped() {
+    var d = state.draft;
+    if ($('ed-title')) d.title = $('ed-title').value;
+    if ($('ed-where')) d.where = $('ed-where').value;
+  }
+
+  function clampMin(min) { return Math.max(0, Math.min(LAST_SLOT, min)); }
+
+  function editorTap(target) {
+    var btn = closestWith(target, 'data-ed');
+    var d = state.draft;
+    if (!btn || !d || d.busy) return;
+    keepTyped();
+    var bits = btn.getAttribute('data-ed').split(':');
+    var n = Number(bits[1]);
+    var wasSure = d.sure;
+    d.sure = false;
+    d.msg = '';
+    if (bits[0] === 'day') {
+      d.startKey = shiftKey(d.startKey, n);
+      d.endKey = shiftKey(d.endKey, n);
+    } else if (bits[0] === 'endday') {
+      var next = shiftKey(d.endKey, n);
+      if (next >= d.startKey) d.endKey = next;
+    } else if (bits[0] === 'allday') {
+      d.allDay = !d.allDay;
+      if (!d.allDay && d.endKey === d.startKey && d.endMin <= d.startMin) d.endMin = clampMin(d.startMin + 60);
+    } else if (bits[0] === 'start') {
+      var start = clampMin(d.startMin + n);
+      // The length stays the same when the start moves.
+      if (d.endKey === d.startKey) d.endMin = Math.max(start, clampMin(d.endMin + start - d.startMin));
+      d.startMin = start;
+    } else if (bits[0] === 'end') {
+      var end = clampMin(d.endMin + n);
+      if (d.endKey > d.startKey || end >= d.startMin) d.endMin = end;
+    } else if (bits[0] === 'rem') {
+      var at = d.reminders.indexOf(n);
+      if (at >= 0) d.reminders.splice(at, 1);
+      else if (d.reminders.length < 5) d.reminders.push(n);
+    } else if (bits[0] === 'delete') {
+      if (!wasSure) d.sure = true;
+      else return sendDraft('api/event/delete');
+    } else if (bits[0] === 'save') {
+      if (!d.title.trim()) d.msg = 'Give it a title first.';
+      else return sendDraft(d.eventId ? 'api/event/update' : 'api/event');
+    }
+    renderEditor();
+  }
+
+  function sendDraft(url) {
+    var d = state.draft;
+    d.busy = true;
+    renderEditor();
+    var body = {
+      calendarId: d.calendarId, eventId: d.eventId, title: d.title.trim(), where: d.where.trim(), allDay: d.allDay,
+      startKey: d.startKey, endKey: d.endKey, startMin: d.startMin, endMin: d.endMin, reminders: d.reminders
+    };
+    request('POST', url, JSON.stringify(body), function (answer, raw) {
+      if (state.draft !== d) return; // closed while saving
+      if (!answer) {
+        var why = '';
+        try { why = JSON.parse(raw).error || ''; } catch (e) { /* no reason given */ }
+        d.busy = false;
+        d.msg = why || 'Could not reach the host. Nothing was changed.';
+        renderEditor();
+        return;
+      }
+      state.data = answer;
+      try { localStorage.setItem('statpad.data', raw); } catch (e) { /* ignore */ }
+      state.draft = null;
+      state.eventId = '';
+      renderAll();
+    });
+  }
+
+  // Typing counts as using the tablet, so the idle reset leaves it alone.
+  $('event-pane').addEventListener('input', function () { state.lastTouch = Date.now(); });
 
   // ---------- weather ----------
 
@@ -772,7 +960,6 @@
     setHtml($('drawer-rows'), rows);
     var info = [];
     if (state.data && state.data.placeholders.length) info.push('Placeholders in use: ' + state.data.placeholders.join(', '));
-    if (!kiosk) info.push('Tablet settings appear here when running inside the kiosk app.');
     setHtml($('drawer-info'), esc(info.join('  ·  ')));
   }
 
@@ -850,8 +1037,16 @@
     // An open event closes on a tap anywhere outside it. Tapping another
     // event switches to that one, tapping the same one closes it.
     var evRow = closestWith(target, 'data-ev');
+    if (closestWith(target, 'data-new') && !state.draft) {
+      state.eventId = 'new';
+      state.draft = newDraft();
+      renderEditor();
+      renderAgenda();
+      $('event-pane').scrollTop = 0;
+      return;
+    }
     if (state.eventId) {
-      if ($('event-pane').contains(target)) return;
+      if ($('event-pane').contains(target)) { editorTap(target); return; }
       var tapped = evRow ? evRow.getAttribute('data-ev') : '';
       openEvent(tapped && tapped !== state.eventId ? tapped : '');
       return;
@@ -1010,6 +1205,7 @@
     state.showAdvice = false;
     state.stripDay = '';
     state.eventId = '';
+    state.draft = null;
     renderEvent();
     renderAgenda();
     openDrawer(false);

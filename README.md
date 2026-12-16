@@ -63,6 +63,16 @@ Check the page layout at the tablet's resolution without looking at it:
 tools/selftest.sh
 ```
 
+## Changing events from the dashboard
+
+Optional. Without it the calendar is read-only, from the private link.
+
+1. A Google Cloud project with the Calendar API on (project `statpad-7ebdfa`), a published consent screen, and a "Desktop app" sign-in client.
+2. The client ID and secret go in `host/.env` as `STATPAD_GOOGLE_CLIENT_ID` and `STATPAD_GOOGLE_CLIENT_SECRET`. Restart the host.
+3. On the host machine itself, open `http://127.0.0.1:8787/api/google/connect` once and allow access. The sign-in is saved in `host/data/google.json`. Delete that file to disconnect.
+
+Once connected, the dashboard shows every calendar ticked in Google Calendar and the private link is no longer used. Tapping an event on a calendar the account may change opens an editor (title, day, times, all day, reminders, where, delete), and "+ New event" sits at the end of the list. On a repeating event, a change or delete applies to that one occurrence. The tablet holds no Google login: it asks the host for one change at a time, and the host only accepts changes to events it is currently showing.
+
 ## Placeholders
 
 These stand in for decisions Alan has not made yet. Each is easy to swap.

@@ -169,6 +169,62 @@
     }
     results.push({ label: 'event opened', problems: ep });
 
+    // The editor, tried on a pretend editable event. Nothing is saved.
+    var edp = [];
+    st.eventId = '';
+    window.statpad.reset();
+    var first = st.data.agenda[0].events[0];
+    st.data.calendar = { canEdit: true, calendars: [{ id: 'x', name: 'x', primary: true }], problem: '' };
+    first.edit = { calendarId: 'x', eventId: 'y', calendar: 'x', canEdit: true, repeats: false, startKey: st.data.agenda[0].key, endKey: st.data.agenda[0].key, startMin: 600, endMin: 660, reminders: [30] };
+    var click = function (what) { pane.querySelector('[data-ed="' + what + '"]').click(); };
+    var value = function (n) { return pane.querySelectorAll('.ed-value')[n].textContent; };
+    document.querySelector('.ev').click();
+    if (!document.getElementById('ed-title')) edp.push('an editable event did not open the editor');
+    else {
+      if (document.getElementById('ed-title').value !== first.title) edp.push('the title field does not hold the title');
+      document.getElementById('ed-title').value = 'Typed';
+      click('start:15');
+      if (value(1) !== '10:15 AM' || value(2) !== '11:15 AM') edp.push('moving the start did not keep the length: ' + value(1) + ' to ' + value(2));
+      click('end:-60'); click('end:-60');
+      if (value(2) !== '10:15 AM') edp.push('the end went before the start: ' + value(2));
+      if (document.getElementById('ed-title').value !== 'Typed') edp.push('typed text was lost on a tap');
+      var dayBefore = value(0);
+      click('day:1');
+      if (value(0) === dayBefore) edp.push('the day did not change');
+      click('rem:30'); click('rem:60');
+      if (st.draft.reminders.join() !== '60') edp.push('reminders did not toggle: ' + st.draft.reminders.join());
+      var acts = pane.querySelector('.ed-actions').getBoundingClientRect();
+      if (acts.bottom > pane.getBoundingClientRect().bottom) edp.push('Save is below the fold by ' + Math.round(acts.bottom - pane.getBoundingClientRect().bottom) + ' px');
+      click('allday');
+      if (pane.querySelectorAll('.ed-value').length !== 2) edp.push('all day still shows times');
+      click('delete');
+      if (pane.querySelector('[data-ed="delete"]').textContent !== 'Really delete?') edp.push('delete does not ask first');
+      window.statpad.renderAll();
+      if (!document.getElementById('ed-title') || document.getElementById('ed-title').value !== 'Typed') edp.push('a background refresh wiped the editor');
+      var pb = pane.getBoundingClientRect();
+      [].forEach.call(pane.querySelectorAll('.btn, .ed-input'), function (el) {
+        var b = el.getBoundingClientRect();
+        if (b.left < pb.left || b.right > pb.right + 1) edp.push('a control sticks out sideways: ' + (el.getAttribute('data-ed') || el.id));
+      });
+    }
+    document.getElementById('time').click();
+    if (st.draft || !pane.hidden) edp.push('a tap outside did not close the editor');
+    var plus = document.querySelector('.ev-new');
+    if (!plus) edp.push('no new-event button');
+    else {
+      plus.click();
+      if (!st.draft || st.draft.eventId || pane.querySelector('[data-ed="delete"]')) edp.push('the new-event button did not open a blank event');
+      click('save');
+      if (pane.querySelector('.ed-msg').textContent !== 'Give it a title first.') edp.push('saving without a title was not stopped');
+      document.getElementById('time').click();
+    }
+    delete first.edit;
+    st.data.calendar.canEdit = false;
+    window.statpad.renderAll();
+    if (document.querySelector('.ev-new')) edp.push('the new-event button shows without the Google connection');
+    results.push({ label: 'event editor', problems: edp });
+    document.querySelectorAll('.ev')[0].click();
+
     document.getElementById('agenda').scrollTop = 120;
     document.getElementById('strip').scrollLeft = 300;
     document.getElementById('temp').click();
