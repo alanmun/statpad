@@ -112,6 +112,7 @@
     var input = document.getElementById('loc-input').getBoundingClientRect();
     if (input.width < 200 || input.bottom > window.innerHeight || input.top < 0) locProblems.push('search box is off screen');
     if (d.height > window.innerHeight) locProblems.push('drawer is taller than the screen');
+    if (document.querySelectorAll('[data-units]').length !== 2 || document.querySelectorAll('[data-units].on').length !== 1) locProblems.push('temperature unit buttons are missing or none is marked');
     results.push({ label: 'location picker', problems: locProblems, saved: document.querySelectorAll('#loc-recent .loc-btn').length });
     results.push({ label: 'drawer', height: Math.round(d.height), rows: document.querySelectorAll('.set-row').length, problems: document.getElementById('drawer').classList.contains('open') ? [] : ['drawer did not open'] });
     var pre = document.createElement('pre');

@@ -598,6 +598,10 @@
       rows += '<button type="button" class="btn' + (state.boilMs === c[1] ? ' on' : '') + '" data-boil="' + c[1] + '">' + c[0] + '</button>';
     });
     rows += '</div>';
+    var units = state.data && state.data.settings ? state.data.settings.units : '';
+    rows += '<div class="set-row"><span class="set-label">Temperature</span>' +
+      '<button type="button" class="btn' + (units === 'fahrenheit' ? ' on' : '') + '" data-units="fahrenheit">°F</button>' +
+      '<button type="button" class="btn' + (units === 'celsius' ? ' on' : '') + '" data-units="celsius">°C</button></div>';
     var ks = kioskSettings();
     if (ks) {
       rows += stepper('Screen stays on for', 'holdMinutes', ks.holdMinutes, 'min', 15);
@@ -690,6 +694,18 @@
     }
     if (resultBtn) {
       chooseLocation((loc.results || [])[Number(resultBtn.getAttribute('data-result'))]);
+      return;
+    }
+    var unitsBtn = closestWith(target, 'data-units');
+    if (unitsBtn) {
+      // Saved on the host, so it survives restarts and applies everywhere.
+      request('POST', 'api/settings', JSON.stringify({ units: unitsBtn.getAttribute('data-units') }), function (answer, raw) {
+        if (!answer) return;
+        state.data = answer;
+        try { localStorage.setItem('statpad.data', raw); } catch (e) { /* ignore */ }
+        renderAll();
+        renderDrawer();
+      });
       return;
     }
     if (target === $('loc-go')) { searchLocation(); return; }

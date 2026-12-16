@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { normalizeAlerts, tierOf } from '../lib/alerts.js';
 import { parseCalendar, sampleCalendarText } from '../lib/calendar.js';
 import { loadConfig } from '../lib/config.js';
+import { createPrefs } from '../lib/prefs.js';
 import { clean, createLocationBook, parseQuery, searchPlaces } from '../lib/locations.js';
 import { mkdtempSync, readFileSync as readFile } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -293,6 +294,49 @@ test('locations: choosing one refetches weather for it and keeps the home clock 
     assert.equal((await post('not json')).status, 400);
     assert.equal((await post('x'.repeat(5000))).status, 400);
     assert.equal((await (await fetch(`${base}/api/dashboard`)).json()).place, 'Pittsburgh');
+  } finally {
+    server.close();
+  }
+});
+
+// ---------- saved settings ----------
+
+test('settings: the environment is only the default, a saved choice wins and survives restarts', () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'statpad-')), 'data', 'settings.json');
+  const prefs = createPrefs(file, { units: 'fahrenheit' });
+  assert.equal(prefs.get('units'), 'fahrenheit');
+  assert.deepEqual(prefs.update({ units: 'celsius' }), ['units']);
+  assert.deepEqual(prefs.update({ units: 'celsius' }), [], 'no change, nothing to do');
+  assert.deepEqual(prefs.update({ units: 'kelvin', port: 1, anything: 'else' }), [], 'unknown values and keys are ignored');
+  assert.deepEqual(prefs.update(null), []);
+  // Restarted with the environment still saying fahrenheit: the saved choice wins.
+  assert.equal(createPrefs(file, { units: 'fahrenheit' }).get('units'), 'celsius');
+});
+
+test('settings: switching units refetches the weather in the new units', async () => {
+  const asked = [];
+  const fetchImpl = async (url) => {
+    asked.push(String(url));
+    const body = String(url).includes('open-meteo') ? rawWeather : { features: [] };
+    return { ok: true, status: 200, json: async () => body, text: async () => '' };
+  };
+  const store = createStore(config, { fetchImpl, log: () => {} });
+  await store.refreshAll();
+  assert.equal(store.snapshot().settings.units, 'fahrenheit');
+  assert.equal(store.snapshot().weather.units.temp, '°F');
+  asked.length = 0;
+  const server = createServer(store).listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const res = await fetch(`${base}/api/settings`, { method: 'POST', body: '{"units":"celsius"}' });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.settings.units, 'celsius');
+    assert.equal(data.weather.units.temp, '°C');
+    assert.equal(data.weather.units.wind, 'km/h');
+    assert.ok(asked.some((u) => u.includes('temperature_unit=celsius') && u.includes('wind_speed_unit=kmh')));
+    assert.ok(!asked.some((u) => u.includes('alerts')), 'alerts do not depend on units');
+    assert.equal((await fetch(`${base}/api/settings`, { method: 'POST', body: 'nope' })).status, 400);
   } finally {
     server.close();
   }

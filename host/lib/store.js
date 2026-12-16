@@ -5,19 +5,22 @@
 import { fetchAlerts, normalizeAlerts } from './alerts.js';
 import { fetchCalendarText, parseCalendar, sampleCalendarText } from './calendar.js';
 import { createLocationBook, searchPlaces } from './locations.js';
+import { createPrefs } from './prefs.js';
 import { fetchWeather, normalizeWeather } from './weather.js';
 
 const MINUTE = 60000;
 
-export function createStore(config, { fetchImpl = fetch, log = console.log, locationFile = null } = {}) {
+export function createStore(config, { fetchImpl = fetch, log = console.log, locationFile = null, prefsFile = null } = {}) {
   const book = createLocationBook(locationFile, config.location);
+  // The environment only supplies the defaults. Saved settings win.
+  const prefs = createPrefs(prefsFile, { units: config.units });
   // Weather and alerts are fetched for the current location, in its own time
   // zone. Bumped on every location change so a slow answer for the previous
   // place is thrown away instead of shown.
   let generation = 0;
   const place = () => {
     const loc = book.current();
-    return { ...config, lat: loc.lat, lon: loc.lon, tz: loc.tz };
+    return { ...config, lat: loc.lat, lon: loc.lon, tz: loc.tz, units: prefs.get('units') };
   };
 
   const sources = {
@@ -80,6 +83,7 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
       tz: config.tz,
       place: book.current().name,
       locations: { current: book.current(), recent: book.recent() },
+      settings: prefs.all(),
       placeholders: placeholders(),
       status: {
         weather: status('weather', nowMs),
@@ -138,6 +142,20 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
     return loc;
   }
 
+  // Changes saved settings. A change of units needs the weather fetched again,
+  // since the weather service does the converting.
+  async function setSettings(input) {
+    const changed = prefs.update(input);
+    if (changed.includes('units')) {
+      generation += 1;
+      sources.weather.raw = null;
+      sources.weather.fetchedAt = 0;
+      sources.weather.error = null;
+      await refresh('weather');
+    }
+    return changed;
+  }
+
   const search = (text) => searchPlaces(text, fetchImpl);
 
   // Asked by the kiosk app while the screen is off. Only a take-shelter warning
@@ -147,5 +165,5 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
     return shelter ? { wake: true, reason: shelter.event, id: shelter.id } : { wake: false };
   }
 
-  return { refresh, refreshAll, start, snapshot, wake, sources, setLocation, search };
+  return { refresh, refreshAll, start, snapshot, wake, sources, setLocation, setSettings, search };
 }

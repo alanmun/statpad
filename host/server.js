@@ -81,10 +81,19 @@ async function sendFile(res, urlPath) {
 export function createServer(store) {
   return http.createServer(async (req, res) => {
     if (req.method === 'POST' && req.url === '/api/location') {
-      // The one thing the page may change on the host: the weather location.
+      // The page may change two things on the host: the weather location and
+      // the saved settings.
       try {
         const loc = await store.setLocation(JSON.parse(await readBody(req)));
         if (!loc) return sendJson(res, { error: 'That is not a usable location.' }, 400);
+        return sendJson(res, store.snapshot());
+      } catch {
+        return sendJson(res, { error: 'Could not read that request.' }, 400);
+      }
+    }
+    if (req.method === 'POST' && req.url === '/api/settings') {
+      try {
+        await store.setSettings(JSON.parse(await readBody(req)));
         return sendJson(res, store.snapshot());
       } catch {
         return sendJson(res, { error: 'Could not read that request.' }, 400);
@@ -120,7 +129,10 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 if (isMain) {
   const config = loadConfig();
   const dataDir = config.dataDir || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
-  const store = createStore(config, { locationFile: path.join(dataDir, 'locations.json') });
+  const store = createStore(config, {
+    locationFile: path.join(dataDir, 'locations.json'),
+    prefsFile: path.join(dataDir, 'settings.json'),
+  });
   await store.refreshAll();
   store.start();
   createServer(store).listen(config.port, config.bind, () => {
