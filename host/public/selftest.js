@@ -38,6 +38,18 @@
     if (!$('hourly').hidden && overlaps(rect($('hourly')), rect($('strip')))) out.problems.push('hourly graph overlaps the day strip');
     if (!$('hourly').hidden && rect($('hourly')).b - rect($('hourly')).t < 120) out.problems.push('hourly graph is squeezed to ' + (rect($('hourly')).b - rect($('hourly')).t) + 'px');
     if ($('day').classList.contains('roomy')) {
+      // Every advice title has to fit, not only the one showing now.
+      var advTitle = document.querySelector('#advisory .adv-title');
+      var shownTitle = advTitle.textContent;
+      ['Storms', 'Boots', 'Umbrella', 'Bundle up', 'Windy', 'Sunscreen', 'Stay cool', 'All clear'].forEach(function (word) {
+        advTitle.textContent = word;
+        var spare = $('advisory').clientWidth - advTitle.offsetWidth;
+        out.adviceSpare = Math.min(out.adviceSpare === undefined ? spare : out.adviceSpare, spare);
+        if (spare < 16) out.problems.push('advice title "' + word + '" is too wide, ' + spare + 'px to spare');
+      });
+      advTitle.textContent = shownTitle;
+      var advIcon = rect(document.querySelector('#advisory svg'));
+      out.adviceRows = [rect($('advisory')).t, advIcon.t, advIcon.b, rect(advTitle).t, rect(advTitle).b, rect($('advisory')).b].join(',');
       var free = rect($('strip')).t - rect($('conditions')).b;
       if (free > 60) out.problems.push('at rest ' + free + 'px sits empty under the conditions');
       if ($('temp').scrollHeight > $('temp').clientHeight + 2) out.problems.push('temperature content is taller than its button');

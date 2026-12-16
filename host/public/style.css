@@ -200,7 +200,8 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
    sky and the high and low sit under it. */
 #day.roomy #advisory, #day.roomy #temp { height: 326px; }
 #day.roomy #advisory { flex-basis: 236px; margin-right: 22px; }
-#day.roomy #advisory .adv-title { font-size: 48px; margin-top: 10px; }
+#day.roomy #advisory .adv-icon { line-height: 0; }
+#day.roomy #advisory .adv-title { font-size: 56px; line-height: 1.2; margin-top: 8px; white-space: nowrap; }
 #day.roomy #temp { flex-wrap: wrap; align-content: center; }
 #day.roomy #temp .t-fig { order: 1; flex: 0 0 100%; justify-content: center; }
 #day.roomy #temp .t-num { font-size: 236px; line-height: 0.9; }

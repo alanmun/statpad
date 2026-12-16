@@ -519,7 +519,7 @@
     // Three sizes. At rest the two boxes fill the space, to be read from
     // across the room. They step down when the advice or the hours open.
     var roomy = !state.showHourly && !state.showAdvice;
-    setHtml($('advisory'), '<span class="adv-icon">' + icon(adv.kind, state.showHourly ? 70 : roomy ? 150 : 104) +
+    setHtml($('advisory'), '<span class="adv-icon">' + icon(adv.kind, state.showHourly ? 70 : roomy ? 186 : 104) +
       '</span><span class="adv-title">' + esc(adv.title) + '</span>');
     $('advice').hidden = !state.showAdvice;
     setHtml($('advice'), esc(adv.detail));
