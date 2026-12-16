@@ -341,3 +341,46 @@ test('settings: switching units refetches the weather in the new units', async (
     server.close();
   }
 });
+
+test('locations: one can be thrown away, but never the last', async () => {
+  const asked = [];
+  const fetchImpl = async (url) => {
+    asked.push(String(url));
+    const body = String(url).includes('open-meteo') ? rawWeather : { features: [] };
+    return { ok: true, status: 200, json: async () => body, text: async () => '' };
+  };
+  const store = createStore(config, { fetchImpl, log: () => {} });
+  await store.refreshAll();
+  const chicago = store.snapshot().locations.current;
+  await store.setLocation(PITTSBURGH);
+  await store.setLocation({ name: 'Arlington', region: 'Virginia', lat: 38.881, lon: -77.1043, tz: 'America/New_York' });
+  const names = () => store.snapshot().locations.recent.map((r) => r.name);
+  assert.deepEqual(names(), ['Arlington', 'Pittsburgh', 'Chicago']);
+
+  // Throwing away one that is not in use changes nothing else and fetches nothing.
+  asked.length = 0;
+  assert.equal(await store.forgetLocation(chicago), 'other');
+  assert.deepEqual(names(), ['Arlington', 'Pittsburgh']);
+  assert.equal(asked.length, 0);
+
+  // Throwing away the one in use hands over to the next and fetches its weather.
+  assert.equal(await store.forgetLocation({ name: 'Arlington', lat: 38.881, lon: -77.1043, tz: 'America/New_York' }), 'current');
+  assert.deepEqual(names(), ['Pittsburgh']);
+  assert.ok(asked.some((u) => u.includes('latitude=40.4406')));
+  assert.equal(store.snapshot().place, 'Pittsburgh');
+
+  assert.equal(await store.forgetLocation(PITTSBURGH), null, 'the last one stays');
+  assert.equal(await store.forgetLocation(chicago), null, 'already gone');
+
+  const server = createServer(store).listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await store.setLocation(chicago);
+    const res = await fetch(`${base}/api/location/forget`, { method: 'POST', body: JSON.stringify(PITTSBURGH) });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).locations.recent.map((r) => r.name), ['Chicago']);
+    assert.equal((await fetch(`${base}/api/location/forget`, { method: 'POST', body: JSON.stringify(chicago) })).status, 400);
+  } finally {
+    server.close();
+  }
+});

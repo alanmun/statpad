@@ -139,6 +139,19 @@ export function createLocationBook(file, fallback) {
     recent: () => recent.slice(),
     // True once a location has been chosen by hand, false while still on the fallback.
     chosen: () => saved,
+    // Forgets a saved location. Returns 'current' when the one in use was
+    // removed (the next most recent takes over), 'other' for any other, and
+    // null when nothing matched or it is the only one left.
+    remove(input) {
+      const loc = clean(input);
+      if (!loc || recent.length < 2) return null;
+      const at = recent.findIndex((r) => sameSpot(r, loc));
+      if (at === -1) return null;
+      recent.splice(at, 1);
+      saved = true;
+      save();
+      return at === 0 ? 'current' : 'other';
+    },
     // Makes a location current and moves it to the front of the recent list.
     select(input) {
       const loc = clean(input);

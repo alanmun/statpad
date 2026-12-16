@@ -142,6 +142,22 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
     return loc;
   }
 
+  // Forgets a saved location. If it was the one in use, the next most recent
+  // takes over and its weather is fetched.
+  async function forgetLocation(input) {
+    const what = book.remove(input);
+    if (what === 'current') {
+      generation += 1;
+      for (const name of ['weather', 'alerts']) {
+        sources[name].raw = null;
+        sources[name].fetchedAt = 0;
+        sources[name].error = null;
+      }
+      await Promise.all([refresh('weather'), refresh('alerts')]);
+    }
+    return what;
+  }
+
   // Changes saved settings. A change of units needs the weather fetched again,
   // since the weather service does the converting.
   async function setSettings(input) {
@@ -165,5 +181,5 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
     return shelter ? { wake: true, reason: shelter.event, id: shelter.id } : { wake: false };
   }
 
-  return { refresh, refreshAll, start, snapshot, wake, sources, setLocation, setSettings, search };
+  return { refresh, refreshAll, start, snapshot, wake, sources, setLocation, forgetLocation, setSettings, search };
 }

@@ -91,6 +91,15 @@ export function createServer(store) {
         return sendJson(res, { error: 'Could not read that request.' }, 400);
       }
     }
+    if (req.method === 'POST' && req.url === '/api/location/forget') {
+      try {
+        const what = await store.forgetLocation(JSON.parse(await readBody(req)));
+        if (!what) return sendJson(res, { error: 'That location could not be removed.' }, 400);
+        return sendJson(res, store.snapshot());
+      } catch {
+        return sendJson(res, { error: 'Could not read that request.' }, 400);
+      }
+    }
     if (req.method === 'POST' && req.url === '/api/settings') {
       try {
         await store.setSettings(JSON.parse(await readBody(req)));

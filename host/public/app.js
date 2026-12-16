@@ -19,7 +19,8 @@
   var POLL_MS = 60000;
   var URGENT_MS = 30 * 60000;
   var RETURN_TO_TODAY_MS = 5 * 60000;
-  var BOIL_CHOICES = [['Off', 0], ['Slow', 650], ['Normal', 400]];
+  // Milliseconds between swaps. Fast is four swaps a second.
+  var BOIL_CHOICES = [['Off', 0], ['Slow', 650], ['Normal', 400], ['Fast', 250]];
 
   var icon = window.StatpadIcons.icon;
   var kiosk = window.StatpadKiosk || null;
@@ -412,7 +413,7 @@
   function applyBoil() {
     var ms = state.boilMs;
     // A faster, harsher boil is a second urgency signal besides red.
-    if (ms && PROPOSED.fastBoilWhenCritical && (state.urgentEvent || state.severe)) ms = Math.round(ms / 2);
+    if (ms && PROPOSED.fastBoilWhenCritical && (state.urgentEvent || state.severe)) ms = Math.max(160, Math.round(ms / 2));
     if (ms === boilRunning) return;
     boilRunning = ms;
     if (boilTimer) clearInterval(boilTimer);
@@ -575,7 +576,7 @@
       loc.message = '';
       $('loc-input').value = '';
       $('loc-input').blur();
-      $('drawer').classList.remove('typing');
+      liftDrawer(false);
       renderAll();
       renderDrawer();
       if (kiosk && kiosk.note) {
@@ -584,7 +585,116 @@
     });
   }
 
-  $('loc-input').addEventListener('focus', function () { $('drawer').classList.add('typing'); });
+  // On the tablet an on-screen keyboard covers the bottom half of the screen,
+  // which is exactly where the drawer sits. So when the search box is tapped
+  // with a finger, the drawer slides up to the top edge, out of the keyboard's
+  // way. With a mouse there is no on-screen keyboard and it stays put.
+  var lastInputWasTouch = false;
+  document.addEventListener('touchstart', function () { lastInputWasTouch = true; }, true);
+  document.addEventListener('mousedown', function () { lastInputWasTouch = false; }, true);
+
+  function liftDrawer(lift) {
+    var drawer = $('drawer');
+    if (!lift) { drawer.style.transform = ''; return; }
+    var top = drawer.offsetTop;
+    if (top > 0) drawer.style.transform = 'translateY(' + -top + 'px)';
+  }
+
+  $('loc-input').addEventListener('focus', function () { if (lastInputWasTouch) liftDrawer(true); });
+  $('loc-input').addEventListener('blur', function () {
+    // Stay up while there are search results to pick from.
+    if (!loc.results && !loc.busy) liftDrawer(false);
+  });
+
+  // ---------- flick a saved place away ----------
+
+  // A saved place follows the finger while dragged. Let go while moving fast
+  // and it flies off and is forgotten. Let go slowly and it settles back.
+  var fling = null;
+  var FLING_SPEED = 0.55; // canvas pixels per millisecond
+  var FLING_DISTANCE = 50;
+
+  function pointOf(ev) {
+    var t = ev.touches && ev.touches.length ? ev.touches[0] : ev.changedTouches && ev.changedTouches.length ? ev.changedTouches[0] : ev;
+    return { x: t.clientX / canvasScale, y: t.clientY / canvasScale, t: Date.now() };
+  }
+
+  function flingStart(ev) {
+    var btn = closestWith(ev.target, 'data-recent');
+    if (!btn || loc.busy) return;
+    var p = pointOf(ev);
+    fling = { btn: btn, index: Number(btn.getAttribute('data-recent')), start: p, trail: [p], dx: 0, dy: 0, moved: false };
+  }
+
+  function flingMove(ev) {
+    if (!fling) return;
+    var p = pointOf(ev);
+    fling.dx = p.x - fling.start.x;
+    fling.dy = p.y - fling.start.y;
+    if (!fling.moved && Math.abs(fling.dx) + Math.abs(fling.dy) < 8) return;
+    fling.moved = true;
+    fling.trail.push(p);
+    if (fling.trail.length > 6) fling.trail.shift();
+    fling.btn.classList.add('held');
+    fling.btn.style.transition = 'none';
+    fling.btn.style.transform = 'translate(' + Math.round(fling.dx) + 'px,' + Math.round(fling.dy) + 'px)';
+  }
+
+  function flingEnd() {
+    var f = fling;
+    fling = null;
+    if (!f || !f.moved) return;
+    suppressClickUntil = Date.now() + 300;
+    // Speed over the last tenth of a second or so, not the whole drag.
+    var last = f.trail[f.trail.length - 1];
+    var from = f.trail[0];
+    for (var i = 0; i < f.trail.length; i += 1) {
+      if (last.t - f.trail[i].t <= 120) { from = f.trail[i]; break; }
+    }
+    var ms = Math.max(1, last.t - from.t);
+    var vx = (last.x - from.x) / ms;
+    var vy = (last.y - from.y) / ms;
+    var speed = Math.sqrt(vx * vx + vy * vy);
+    var far = Math.sqrt(f.dx * f.dx + f.dy * f.dy) > FLING_DISTANCE;
+    var places = state.data.locations.recent;
+
+    if (speed >= FLING_SPEED && far && places.length > 1) {
+      // Carry on in the direction it was thrown, spinning and fading.
+      f.btn.style.transition = 'transform 280ms ease-out, opacity 280ms ease-out';
+      f.btn.style.transform = 'translate(' + Math.round(f.dx + vx * 520) + 'px,' + Math.round(f.dy + vy * 520) + 'px) rotate(' + (vx >= 0 ? 28 : -28) + 'deg)';
+      f.btn.style.opacity = '0';
+      setTimeout(function () { forgetLocation(places[f.index]); }, 260);
+    } else {
+      f.btn.style.transition = 'transform 180ms ease-out';
+      f.btn.style.transform = '';
+      f.btn.classList.remove('held');
+    }
+  }
+
+  function forgetLocation(place) {
+    loc.busy = true;
+    request('POST', 'api/location/forget', JSON.stringify(place), function (answer, raw) {
+      loc.busy = false;
+      if (answer) {
+        state.data = answer;
+        state.stripDay = '';
+        try { localStorage.setItem('statpad.data', raw); } catch (e) { /* ignore */ }
+        renderAll();
+      }
+      // Redraw the buttons either way, which also brings back one that could
+      // not be removed.
+      $('loc-recent').__html = null;
+      renderDrawer();
+    });
+  }
+
+  $('loc-recent').addEventListener('touchstart', flingStart, { passive: true });
+  $('loc-recent').addEventListener('mousedown', flingStart);
+  document.addEventListener('touchmove', flingMove, { passive: true });
+  document.addEventListener('mousemove', flingMove);
+  document.addEventListener('touchend', flingEnd);
+  document.addEventListener('touchcancel', flingEnd);
+  document.addEventListener('mouseup', flingEnd);
   $('loc-input').addEventListener('keydown', function (ev) {
     state.lastTouch = Date.now();
     if (ev.keyCode === 13) { ev.preventDefault(); searchLocation(); }
@@ -620,7 +730,7 @@
     }
     if (!open) {
       $('loc-input').blur();
-      $('drawer').classList.remove('typing');
+      liftDrawer(false);
       loc.results = null;
       loc.message = '';
     }
@@ -743,6 +853,7 @@
   // drawer, swipe down on it to close.
   var drag = null;
   function dragStart(ev, opening) {
+    if (closestWith(ev.target, 'data-recent')) return;
     var t = ev.touches ? ev.touches[0] : ev;
     drag = { y: t.clientY, opening: opening };
   }

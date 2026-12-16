@@ -119,6 +119,18 @@
     if (input.width < 200 || input.bottom > window.innerHeight || input.top < 0) locProblems.push('search box is off screen');
     if (d.height > window.innerHeight) locProblems.push('drawer is taller than the screen');
     if (document.querySelectorAll('[data-units]').length !== 2 || document.querySelectorAll('[data-units].on').length !== 1) locProblems.push('temperature unit buttons are missing or none is marked');
+    // A short, slow drag on a saved place must settle back and remove nothing.
+    var saved = document.querySelectorAll('#loc-recent .loc-btn');
+    var target = saved[saved.length - 1];
+    var box = target.getBoundingClientRect();
+    var fire = function (type, dx) {
+      (type === 'mousedown' ? target : document).dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: box.left + 20 + dx, clientY: box.top + 20 }));
+    };
+    fire('mousedown', 0); fire('mousemove', 15); fire('mousemove', 30); fire('mouseup', 30);
+    if (target.style.transform !== '' || target.style.opacity === '0') locProblems.push('a short drag did not settle back');
+    if (document.querySelectorAll('#loc-recent .loc-btn').length !== saved.length) locProblems.push('a short drag removed a place');
+    if (!document.querySelector('.loc-hint')) locProblems.push('the flick hint is missing');
+    if (document.querySelectorAll('[data-boil]').length !== 4) locProblems.push('expected four boil choices');
     results.push({ label: 'location picker', problems: locProblems, saved: document.querySelectorAll('#loc-recent .loc-btn').length });
     results.push({ label: 'drawer', height: Math.round(d.height), rows: document.querySelectorAll('.set-row').length, problems: document.getElementById('drawer').classList.contains('open') ? [] : ['drawer did not open'] });
     var pre = document.createElement('pre');
