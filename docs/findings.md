@@ -1,0 +1,48 @@
+# Findings so far
+
+Things learned while building without the tablet. Dated 15 December 2026.
+
+## The kernel has no switch to stop charging
+
+Read from the ROM author's kernel source (`html6405/android_kernel_samsung_smdk4412`, branch `lineage-16.0`, config `lineageos_n8013_defconfig`). The tablet uses the battery driver `drivers/power/sec_battery_px.c` with the charger chip driver `drivers/battery/smb347_charger.c`.
+
+- The driver exposes no on/off control for charging.
+- The only charging-related controls it accepts are `batt_current_now` and `siop_activated`. Both only choose between two charge speeds (about 450 mA and full speed). Neither stops charging.
+- So the 40% to 80% hold cannot be done by the root script on this kernel. The fallback in the handoff doc applies: a smart plug.
+
+This comes from reading source, not from the device. Confirm on the tablet after flashing by listing `/sys/class/power_supply/battery/`.
+
+A consequence to plan for: the firewall lets the tablet talk to the dashboard host only. So the host has to be the one that switches the plug, using the battery level the tablet reports to it. Nothing for that is built yet.
+
+## What the emulator proved
+
+Run on a headless Android 9 emulator (1280 x 800, 160 dpi, no Google apps), whose built-in browser engine is from 2018 and older than the one the tablet will have.
+
+| Checked | Result |
+| --- | --- |
+| Page renders and loads data in the old browser engine | Works, at the full 1280 x 800 |
+| App is the home app and comes back after a reboot | Works, pinned as the only app |
+| Camera motion wakes the screen | Works |
+| Screen turns truly off when the hold runs out | Works (display state off, not a black picture) |
+| Bump wakes the screen while it is fully off | Works with simulated accelerometer input |
+| Tap guard swallows a tap right after waking, lets the next through | Works |
+| Camera service killed: app recovers by itself | Works. Watchdog steps 1 and 2 seen for real, step 3 covered by unit tests only |
+| Nightly restart is silent | Works, screen stays off |
+| Firewall | Host reachable. Other addresses, other ports on the host, ping and name lookups all blocked |
+| Swipe up from the bottom edge opens settings | Works once the navigation bar is pushed off screen |
+| Page makes no third-party requests | Enforced twice: the page's security policy and the app both refuse them |
+
+## What only the real tablet can answer
+
+- Whether the front camera driver is stable, and whether held open or opened per sample suits it better. Both modes are built. Switch with the `cameraHeldOpen` setting.
+- Whether bump wake works on the real accelerometer with the screen off.
+- Frame rate. The emulator holds 60 frames a second at full speed. Starved to roughly a quarter of that speed it dropped to 30 to 45 during scrolling, but its graphics are drawn in software, so this says little about the tablet. The app logs real frame timings (`perf` lines) every time the screen is touched.
+- The CPU cap value. 800 MHz while the screen is off is a placeholder.
+- Light sensor dimming, heat, power draw.
+- Boot when power is connected. This needs a change to the tablet's offline charging mode and cannot be done from a script that only runs after boot.
+
+## Not settled
+
+- **TWRP version.** The XDA thread blocks automated reading. Search results conflict: 3.3.0, 3.4.0, 3.5.0 and 3.5.2 are each named somewhere. Someone has to read the thread's first post in a browser before flashing.
+- **Root method.** The root script needs something to start it at boot. `tablet/provision.sh` uses Magisk's boot folder when it finds one. Whether to use Magisk or LineageOS's own root add-on is undecided.
+- **A newer ROM exists.** The same author now publishes LineageOS 23.2 (Android 16) for this tablet, marked alpha. The handoff doc rejected the Android 13 beta for stability, so this is noted and not acted on.
