@@ -210,6 +210,23 @@
       if (pane.querySelectorAll('.ed-value').length !== 2) edp.push('all day still shows times');
       click('delete');
       if (pane.querySelector('[data-ed="delete"]').textContent !== 'Really delete?') edp.push('delete does not ask first');
+      // A repeating event: Save opens into three choices that fit on one line.
+      st.draft.repeats = true;
+      click('save');
+      var three = pane.querySelectorAll('.ed-choice .btn');
+      if (three.length !== 3 || pane.querySelector('[data-ed="save"]')) edp.push('Save on a repeating event did not become three choices');
+      else {
+        var paneBox = pane.getBoundingClientRect();
+        if (three[2].getBoundingClientRect().right > paneBox.right - 30) edp.push('the three choices run past the edge');
+        if (Math.abs(three[0].getBoundingClientRect().top - three[2].getBoundingClientRect().top) > 2) edp.push('the three choices wrap');
+        if (three[0].getBoundingClientRect().bottom > paneBox.bottom) edp.push('the three choices are below the fold');
+        click('day:1');
+        if (!pane.querySelector('[data-ed="save"]')) edp.push('another tap did not bring Save back');
+        click('delete');
+        if (pane.querySelectorAll('.ed-choice .btn.danger').length !== 3) edp.push('Delete on a repeating event did not become three choices');
+        click('day:-1');
+      }
+      st.draft.repeats = false;
       window.statpad.renderAll();
       if (!document.getElementById('ed-title') || document.getElementById('ed-title').value !== 'Typed') edp.push('a background refresh wiped the editor');
       var pb = pane.getBoundingClientRect();

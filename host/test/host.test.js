@@ -410,9 +410,14 @@ function fakeGoogle(calls) {
         { id: 'hidden@example.com', summary: 'Unticked', accessRole: 'owner' },
       ] });
     }
+    if (method === 'GET' && u.includes('/events/m1/instances')) return json({ items: [{ id: 'm1_a' }, { id: 'm1_b' }] });
+    if (method === 'GET' && u.includes('/events/m1')) {
+      return json({ id: 'm1', summary: 'Standup', description: 'notes', start: { dateTime: '2026-12-04T10:00:00-05:00' }, end: { dateTime: '2026-12-04T10:30:00-05:00' }, recurrence: ['RRULE:FREQ=WEEKLY;COUNT=10'] });
+    }
     if (method === 'GET' && u.includes('/calendars/me%40example.com/events')) {
       return json({ items: [
         { id: 'ev1', summary: 'Dentist', location: 'Main St', start: { dateTime: '2026-12-16T15:00:00-05:00' }, end: { dateTime: '2026-12-16T16:00:00-05:00' }, reminders: { useDefault: true } },
+        { id: 'm1_20261218T150000Z', recurringEventId: 'm1', summary: 'Standup', originalStartTime: { dateTime: '2026-12-18T10:00:00-05:00' }, start: { dateTime: '2026-12-18T10:00:00-05:00' }, end: { dateTime: '2026-12-18T10:30:00-05:00' }, reminders: { useDefault: true } },
         { id: 'gone', status: 'cancelled', start: { dateTime: '2026-12-16T10:00:00-05:00' } },
       ] });
     }
@@ -486,4 +491,44 @@ test('google: changes are checked before they are sent', async () => {
   assert.equal(await g.createEvent({ ...good, title: '  ' }, cfg.tz), false);
   assert.equal(await g.createEvent({ ...good, reminders: [-5] }, cfg.tz), false);
   assert.equal(sent().length, 3);
+});
+
+test('google: a change to a repeating event can cover one, the rest, or all of the series', async () => {
+  const { createGoogle } = await import('../lib/google.js');
+  const calls = [];
+  const cfg = loadConfig({ STATPAD_TZ: 'America/New_York', STATPAD_GOOGLE_CLIENT_ID: 'id', STATPAD_GOOGLE_CLIENT_SECRET: 'secret' });
+  const g = createGoogle(cfg, { fetchImpl: fakeGoogle(calls) });
+  const u = new URL(g.beginConnect('http://127.0.0.1:1/cb'));
+  await g.finishConnect(new URLSearchParams({ state: u.searchParams.get('state'), code: 'c' }));
+  await g.loadEvents(new Date('2026-12-16T14:00:00Z'));
+  const sent = () => calls.filter((c) => ['POST', 'PATCH', 'DELETE'].includes(c.method) && c.url.includes('/calendar/v3/'));
+  // Opened on the 18th, moved a day later and an hour later, made an hour long.
+  const edit = { calendarId: 'me@example.com', eventId: 'm1_20261218T150000Z', title: 'Standup', startKey: '2026-12-19', endKey: '2026-12-19', startMin: 660, endMin: 720 };
+
+  await g.updateEvent({ ...edit, scope: 'one' }, cfg.tz);
+  assert.match(sent()[0].url, /events\/m1_20261218T150000Z$/);
+
+  // All: the series keeps its own first day, shifted by the same amount.
+  await g.updateEvent({ ...edit, scope: 'all' }, cfg.tz);
+  assert.match(sent()[1].url, /events\/m1$/);
+  assert.equal(JSON.parse(sent()[1].body).start.dateTime, '2026-12-05T11:00:00');
+  assert.equal(JSON.parse(sent()[1].body).end.dateTime, '2026-12-05T12:00:00');
+
+  // This and future: a new series from here with the times left over, then
+  // the old one ends a second before this occurrence.
+  await g.updateEvent({ ...edit, scope: 'future' }, cfg.tz);
+  const made = JSON.parse(sent()[2].body);
+  assert.equal(sent()[2].method, 'POST');
+  assert.equal(made.start.dateTime, '2026-12-19T11:00:00');
+  assert.deepEqual(made.recurrence, ['RRULE:FREQ=WEEKLY;COUNT=8']);
+  assert.equal(made.description, 'notes');
+  assert.deepEqual(JSON.parse(sent()[3].body), { recurrence: ['RRULE:FREQ=WEEKLY;UNTIL=20261218T145959Z'] });
+
+  await g.deleteEvent({ ...edit, scope: 'future' });
+  assert.equal(sent()[4].method, 'PATCH');
+  await g.deleteEvent({ ...edit, scope: 'all' });
+  assert.deepEqual([sent()[5].method, sent()[5].url.endsWith('/events/m1')], ['DELETE', true]);
+  // An event that does not repeat ignores the choice.
+  await g.updateEvent({ ...edit, eventId: 'ev1', scope: 'all' }, cfg.tz);
+  assert.match(sent()[6].url, /events\/ev1$/);
 });

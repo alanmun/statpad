@@ -272,7 +272,7 @@
     return {
       eventId: e.eventId, calendarId: e.calendarId, repeats: e.repeats, title: ev.title, where: ev.where, notes: ev.notes,
       allDay: ev.allDay, startKey: e.startKey, endKey: e.endKey, startMin: e.startMin, endMin: e.endMin,
-      reminders: e.reminders.slice(), msg: '', busy: false, sure: false
+      reminders: e.reminders.slice(), msg: '', busy: false, sure: false, choose: ''
     };
   }
 
@@ -282,7 +282,7 @@
     return {
       eventId: '', calendarId: '', repeats: false, title: '', where: '', notes: '',
       allDay: false, startKey: now.key, endKey: now.key, startMin: start, endMin: start + 60,
-      reminders: [30], msg: '', busy: false, sure: false
+      reminders: [30], msg: '', busy: false, sure: false, choose: ''
     };
   }
 
@@ -308,8 +308,19 @@
     html += '<div class="ed-row wrap"><span class="ed-label">Remind</span>';
     choices.forEach(function (m) { html += edBtn('rem:' + m, reminderLabel(m), d.reminders.indexOf(m) >= 0 ? 'on' : ''); });
     html += '</div><input id="ed-where" class="ed-input" type="text" maxlength="200" placeholder="Where" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(d.where) + '">' +
-      '<div class="ed-actions">' + edBtn('save', d.busy ? 'Saving' : 'Save') +
-      (d.msg ? '<span class="ed-msg">' + esc(d.msg) + '</span>' : '<span class="ed-msg quiet">' + (d.repeats ? 'Changes only this one of the series.' : '') + '</span>') +
+      '<div class="ed-actions">';
+    if (d.choose && !d.busy) {
+      // A repeating event: Save or Delete opens into these three.
+      var tone = d.choose === 'delete' ? 'danger pop' : 'pop';
+      html += '<div class="ed-choice">' + edBtn('scope:one', 'Just this one', tone) + edBtn('scope:future', 'This and future', tone) + edBtn('scope:all', 'All', tone) + '</div></div>';
+      if (d.notes) html += '<div class="ep-label">Notes</div><div class="ep-text">' + linked(d.notes) + '</div>';
+      setHtml(pane, html);
+      pane.classList.add('editing');
+      pane.hidden = false;
+      return;
+    }
+    html += edBtn('save', d.busy ? (d.choose === 'delete' ? 'Deleting' : 'Saving') : 'Save') +
+      (d.msg ? '<span class="ed-msg">' + esc(d.msg) + '</span>' : '<span class="ed-msg quiet">' + (d.repeats ? 'Repeats.' : '') + '</span>') +
       // Far from Save, and it asks again before it deletes.
       (d.eventId ? edBtn('delete', d.sure ? 'Really delete?' : 'Delete', 'danger') : '') + '</div>';
     if (d.notes) html += '<div class="ep-label">Notes</div><div class="ep-text">' + linked(d.notes) + '</div>';
@@ -337,6 +348,8 @@
     var bits = btn.getAttribute('data-ed').split(':');
     var n = Number(bits[1]);
     var wasSure = d.sure;
+    var choosing = d.choose;
+    d.choose = '';
     d.sure = false;
     d.msg = '';
     if (bits[0] === 'day') {
@@ -361,7 +374,10 @@
       if (at >= 0) d.reminders.splice(at, 1);
       else if (d.reminders.length < 5) d.reminders.push(n);
     } else if (bits[0] === 'delete') {
-      if (wasSure) return sendDraft('api/event/delete');
+      // For a repeating event the three choices are the second tap.
+      if (d.repeats) d.choose = 'delete';
+      else if (wasSure) return sendDraft('api/event/delete');
+      if (d.repeats) { renderEditor(); return; }
       d.sure = true;
       // The question goes away by itself, so a stray tap later is a first tap again.
       clearTimeout(sureTimer);
@@ -370,17 +386,21 @@
       }, 4000);
     } else if (bits[0] === 'save') {
       if (!d.title.trim()) d.msg = 'Give it a title first.';
+      else if (d.repeats) d.choose = 'save';
       else return sendDraft(d.eventId ? 'api/event/update' : 'api/event');
+    } else if (bits[0] === 'scope' && choosing) {
+      d.choose = choosing;
+      return sendDraft(choosing === 'delete' ? 'api/event/delete' : 'api/event/update', bits[1]);
     }
     renderEditor();
   }
 
-  function sendDraft(url) {
+  function sendDraft(url, scope) {
     var d = state.draft;
     d.busy = true;
     renderEditor();
     var body = {
-      calendarId: d.calendarId, eventId: d.eventId, title: d.title.trim(), where: d.where.trim(), allDay: d.allDay,
+      calendarId: d.calendarId, eventId: d.eventId, scope: scope || 'one', title: d.title.trim(), where: d.where.trim(), allDay: d.allDay,
       startKey: d.startKey, endKey: d.endKey, startMin: d.startMin, endMin: d.endMin, reminders: d.reminders
     };
     request('POST', url, JSON.stringify(body), function (answer, raw) {
@@ -389,6 +409,7 @@
         var why = '';
         try { why = JSON.parse(raw).error || ''; } catch (e) { /* no reason given */ }
         d.busy = false;
+        d.choose = '';
         d.msg = why || 'Could not reach the host. Nothing was changed.';
         renderEditor();
         return;

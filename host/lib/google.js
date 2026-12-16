@@ -222,17 +222,103 @@ export function createGoogle(config, { fetchImpl = fetch, file = null } = {}) {
     return true;
   }
 
-  // On a repeating event this changes the one occurrence that was opened.
+  const eventPath = (calendarId, eventId) => `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
+  const keyOf = (when, tz) => when.date || dayKey(new Date(when.dateTime), tz);
+  const daysBetween = (fromKey, toKey) => Math.round((Date.parse(`${toKey}T00:00:00Z`) - Date.parse(`${fromKey}T00:00:00Z`)) / 86400000);
+  const sameMoment = (a, b) => (a.date || Date.parse(a.dateTime)) === (b.date || Date.parse(b.dateTime));
+
+  // For a repeating event: which of the series a change applies to. Anything
+  // else, or an event that does not repeat, means just the one that was opened.
+  const scopeOf = (input, item) => (item.recurringEventId && ['future', 'all'].includes(input.scope) ? input.scope : 'one');
+
+  // The series' repeat rule, cut off just before the given occurrence.
+  function endedBefore(recurrence, occurrence) {
+    const until = occurrence.date
+      ? addDays(occurrence.date, -1).replace(/-/g, '')
+      : new Date(Date.parse(occurrence.dateTime) - 1000).toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    return (recurrence || []).map((line) => {
+      if (!line.startsWith('RRULE:')) return line;
+      const parts = line.slice(6).split(';').filter((p) => p && !/^(COUNT|UNTIL)=/i.test(p));
+      return `RRULE:${parts.concat(`UNTIL=${until}`).join(';')}`;
+    });
+  }
+
+  // The repeat rule for a new series that starts at the given occurrence. A
+  // rule that ends after a number of times has the ones already gone taken off.
+  async function ruleFrom(calendarId, master, occurrence) {
+    const out = [];
+    for (const line of master.recurrence || []) {
+      const count = line.startsWith('RRULE:') ? /(?:^|;)COUNT=(\d+)/i.exec(line.slice(6)) : null;
+      if (!count) {
+        out.push(line);
+        continue;
+      }
+      // Noon the day before, for all-day events, lands between the two days in every zone.
+      const timeMax = occurrence.date ? `${addDays(occurrence.date, -1)}T12:00:00Z` : new Date(Date.parse(occurrence.dateTime)).toISOString();
+      const q = new URLSearchParams({ showDeleted: 'true', maxResults: '2500', timeMax });
+      const before = await call('GET', `${eventPath(calendarId, master.id)}/instances?${q}`);
+      const left = Math.max(1, Number(count[1]) - (before.items || []).length);
+      out.push(line.replace(/COUNT=\d+/i, `COUNT=${left}`));
+    }
+    return out;
+  }
+
   async function updateEvent(input, tz) {
     const body = eventBody(input, tz);
-    if (!body || !writable(input.calendarId) || !shown(input.calendarId, input.eventId)) return false;
-    await call('PATCH', `/calendars/${encodeURIComponent(input.calendarId)}/events/${encodeURIComponent(input.eventId)}`, body);
+    const item = body && writable(input.calendarId) ? shown(input.calendarId, input.eventId) : null;
+    if (!item) return false;
+    const scope = scopeOf(input, item);
+    if (scope === 'one') {
+      await call('PATCH', eventPath(input.calendarId, input.eventId), body);
+      return true;
+    }
+    const master = await call('GET', eventPath(input.calendarId, item.recurringEventId));
+    const occurrence = item.originalStartTime || item.start;
+    if (scope === 'all' || sameMoment(occurrence, master.start)) {
+      // The series keeps its own first day. Only the shift asked for (a later
+      // day, another time, a new length) is carried over to it.
+      const startKey = addDays(keyOf(master.start, tz), daysBetween(keyOf(occurrence, tz), input.startKey));
+      const whole = eventBody({ ...input, startKey, endKey: addDays(startKey, daysBetween(input.startKey, input.endKey)) }, tz);
+      // A series that ends on a set date ends at its last start. Move that end
+      // by the same amount, or a shift to an earlier time grows an extra one
+      // and a later time loses the last.
+      const days = daysBetween(keyOf(occurrence, tz), input.startKey);
+      const at = occurrence.dateTime ? zonedParts(new Date(occurrence.dateTime), tz) : null;
+      const shiftMs = days * 86400000 + (at && !input.allDay ? (input.startMin - (at.hour * 60 + at.minute)) * 60000 : 0);
+      const recurrence = (master.recurrence || []).map((line) => line.replace(/UNTIL=(\d{8})(T(\d{6})Z)?/i, (m, date, withTime, time) => {
+        const iso = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
+        if (!withTime) return `UNTIL=${addDays(iso, days).replace(/-/g, '')}`;
+        const moved = new Date(Date.parse(`${iso}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}Z`) + shiftMs);
+        return `UNTIL=${moved.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`;
+      }));
+      if (shiftMs && recurrence.join() !== (master.recurrence || []).join()) whole.recurrence = recurrence;
+      await call('PATCH', eventPath(input.calendarId, master.id), whole);
+      return true;
+    }
+    // This and the ones after it: a new series from here on, then the old one
+    // is ended just before. In that order, so a failure half way leaves a
+    // double rather than a hole.
+    const recurrence = await ruleFrom(input.calendarId, master, occurrence);
+    await call('POST', `/calendars/${encodeURIComponent(input.calendarId)}/events`, { ...body, description: master.description, recurrence });
+    await call('PATCH', eventPath(input.calendarId, master.id), { recurrence: endedBefore(master.recurrence, occurrence) });
     return true;
   }
 
   async function deleteEvent(input) {
-    if (!input || !writable(input.calendarId) || !shown(input.calendarId, input.eventId)) return false;
-    await call('DELETE', `/calendars/${encodeURIComponent(input.calendarId)}/events/${encodeURIComponent(input.eventId)}`);
+    const item = input && writable(input.calendarId) ? shown(input.calendarId, input.eventId) : null;
+    if (!item) return false;
+    const scope = scopeOf(input, item);
+    if (scope === 'one') {
+      await call('DELETE', eventPath(input.calendarId, input.eventId));
+      return true;
+    }
+    const master = await call('GET', eventPath(input.calendarId, item.recurringEventId));
+    const occurrence = item.originalStartTime || item.start;
+    if (scope === 'all' || sameMoment(occurrence, master.start)) {
+      await call('DELETE', eventPath(input.calendarId, master.id));
+    } else {
+      await call('PATCH', eventPath(input.calendarId, master.id), { recurrence: endedBefore(master.recurrence, occurrence) });
+    }
     return true;
   }
 
