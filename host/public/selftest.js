@@ -50,6 +50,14 @@
       if (!el.closest('#agenda') && !el.closest('#strip')) out.problems.push('a decoration sits outside the scrolling lists');
     });
     if (!document.querySelectorAll('#agenda .deco').length) out.problems.push('no decorations in the agenda');
+    [].forEach.call(document.querySelectorAll('.ag-day'), function (row, i) {
+      var d = row.querySelector('.deco');
+      if (d && overlaps(rect(d), rect(row.querySelector('span')))) out.problems.push('agenda decoration ' + i + ' overlaps its heading text');
+      if (d && rect(d).r > rect($('agenda')).r) out.problems.push('agenda decoration ' + i + ' pokes out of the agenda');
+    });
+    [].forEach.call(document.querySelectorAll('#strip .deco'), function (d, i) {
+      if (rect(d).t < rect($('strip')).t || rect(d).b > rect($('strip')).b) out.problems.push('strip decoration ' + i + ' is cut off');
+    });
     if (!document.querySelectorAll('#strip .deco').length) out.problems.push('no decorations in the day strip');
     out.counts = {
       events: document.querySelectorAll('.ev').length,

@@ -126,7 +126,9 @@
       var day = data.agenda[d];
       if (!(PROPOSED.hideTodayHeading && day.isToday)) {
         var two = day.dayNum < 10 ? '0' + day.dayNum : String(day.dayNum);
-        html += '<div class="ag-day"><span>' + two + ' ' + esc(day.weekday) + '</span>' + deco(d, 36) + '</div>';
+        // Staggered: middle, left, right, and round again, so they wander
+        // down the list on a diagonal instead of lining up.
+        html += '<div class="ag-day"><span>' + two + ' ' + esc(day.weekday) + '</span>' + deco(d, 38, 'lane-' + (d % 3)) + '</div>';
       }
       for (e = 0; e < day.events.length; e += 1) {
         var ev = day.events[e];
@@ -145,7 +147,7 @@
           esc(ev.title) + '</span>' + count + '</div>';
       }
     }
-    if (html && state.decorSet) html += '<div class="ag-end">' + deco(0, 40) + deco(1, 52) + deco(2, 40) + '</div>';
+    if (html && state.decorSet) html += '<div class="ag-end">' + deco(0, 40, 'drop-a') + deco(1, 52, 'drop-b') + deco(2, 40, 'drop-c') + '</div>';
     if (!html) {
       html = '<div class="empty">' + (data.status.calendar.ok ? 'Nothing coming up.' : 'Calendar unavailable.') + '</div>';
     }
@@ -271,14 +273,14 @@
     });
 
     // The expanded day never also appears in the strip.
-    var strip = deco(0, 44, 'strip-deco');
+    var strip = deco(0, 44, 'strip-deco rise-0');
     var before = null;
     var marks = 1;
     w.days.forEach(function (d) {
       if (d.key === day.key) return;
       // Where the past ends, and where a new week starts.
       if (before && ((before.isPast && !d.isPast) || (!d.isPast && d.weekday === 'Monday'))) {
-        strip += deco(marks, 44, 'strip-deco');
+        strip += deco(marks, 44, 'strip-deco rise-' + (marks % 3));
         marks += 1;
       }
       before = d;
@@ -286,7 +288,7 @@
         '" data-day="' + d.key + '"><span class="dc-day">' + (d.isToday ? 'Today' : esc(d.weekday.slice(0, 3)) + ' ' + d.dayNum) +
         '</span>' + icon(d.kind, 62) + '<span class="dc-high">' + d.high + '°</span><span class="dc-low">' + d.low + '°</span></button>';
     });
-    strip += deco(marks, 44, 'strip-deco');
+    strip += deco(marks, 44, 'strip-deco rise-' + (marks % 3));
     // Redrawing the strip must never move it. Wherever it has been dragged
     // to, it stays there when a day is tapped.
     var stripEl = $('strip');

@@ -208,10 +208,24 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .deco { display: inline-block; opacity: 0.8; flex: 0 0 auto; }
 .c-ink { color: var(--ink); } .c-sky { color: var(--sky); } .c-mint { color: var(--mint); }
 .c-sun { color: var(--sun); } .c-pink { color: var(--pink); }
-.ag-day { display: flex; align-items: center; justify-content: space-between; padding-right: 14px; }
+/* Agenda decorations take turns in three lanes (middle, left, right), each a
+   little higher or lower and tilted a different way, so they drift down the
+   list on a diagonal. All three lanes sit clear of the heading text. */
+.ag-day { position: relative; }
+.ag-day .deco { position: absolute; top: 50%; }
+.ag-day .lane-0 { left: 68%; transform: translateY(-62%) rotate(-10deg); }
+.ag-day .lane-1 { left: 50%; transform: translateY(-34%) rotate(14deg); }
+.ag-day .lane-2 { left: 87%; transform: translateY(-50%) rotate(-4deg); }
 .ag-end { display: flex; align-items: center; justify-content: center; margin: 30px 0 10px 0; }
-.ag-end .deco { margin: 0 16px; }
+.ag-end .deco { margin: 0 18px; }
+.drop-a { transform: translateY(10px) rotate(-12deg); }
+.drop-b { transform: translateY(-8px) rotate(6deg); }
+.drop-c { transform: translateY(14px) rotate(16deg); }
+/* The day strip does the same sideways: high, low, middle. */
 .strip-deco { margin: 0 8px var(--depth) 8px; }
+.strip-deco.rise-0 { align-self: flex-start; margin-top: 22px; transform: rotate(-10deg); }
+.strip-deco.rise-1 { align-self: flex-end; margin-bottom: 30px; transform: rotate(12deg); }
+.strip-deco.rise-2 { align-self: center; transform: rotate(-4deg); }
 
 #note { position: absolute; left: 36px; bottom: 8px; font-size: 28px; color: var(--dim); z-index: 5; background: var(--bg); padding: 2px 10px; border-radius: 8px; }
 
