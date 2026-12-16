@@ -188,7 +188,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; padding: 60px; z-index: 30;
 }
-#alert-full[hidden], #alert-panel[hidden], #advice[hidden], #hourly[hidden], #note[hidden], #drawer[hidden] { display: none; }
+#alert-full[hidden], #alert-panel[hidden], #advice[hidden], #hourly[hidden], #note[hidden] { display: none; }
 #alert-full-event { font-size: 110px; color: var(--red); line-height: 1.05; }
 #alert-full-instruction { font-size: 54px; margin-top: 36px; }
 #alert-full-ends { font-size: 36px; margin-top: 30px; color: var(--dim); }
@@ -206,7 +206,17 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 25;
   background: var(--bg); border-top: 4px solid var(--ink); border-radius: 26px 26px 0 0;
   padding: 22px 40px 30px 40px;
+  transform: translateY(105%);
+  transition: transform 180ms ease-out;
+  will-change: transform;
 }
+#drawer.open { transform: none; }
+
+/* Animations only ever move or fade. They never change a size, so nothing is
+   laid out again mid-animation. */
+@keyframes statpad-fade { from { opacity: 0.2; } to { opacity: 1; } }
+#day.swap > div { animation: statpad-fade 170ms ease-out; }
+#agenda, #strip { will-change: transform; }
 #drawer-title { font-size: 40px; margin-bottom: 14px; }
 .set-row { display: flex; align-items: center; margin-bottom: 14px; }
 .set-label { flex: 0 0 330px; font-size: 32px; }

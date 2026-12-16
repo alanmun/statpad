@@ -86,8 +86,8 @@ if (isMain) {
   const store = createStore(config);
   await store.refreshAll();
   store.start();
-  createServer(store).listen(config.port, () => {
-    console.log(`statpad host listening on port ${config.port}`);
+  createServer(store).listen(config.port, config.bind, () => {
+    console.log(`statpad host listening on ${config.bind}:${config.port}`);
     if (config.placeholders.length) {
       console.log(`Using placeholders for: ${config.placeholders.join(', ')}`);
     }

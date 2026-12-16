@@ -36,6 +36,7 @@
     lastTouch: 0,
     boilMs: 400,
     decorSet: '',
+    drawerOpen: false,
     stripDay: '',
   };
 
@@ -422,9 +423,10 @@
   // The result goes to the kiosk log, so the real tablet reports how smooth
   // scrolling actually is. The screen refreshes 60 times a second, so a frame
   // longer than about 25 ms is a visible stutter.
-  var touch = { quietUntil: 0, down: false, frames: 0, slow: 0, worst: 0, last: 0, raf: 0 };
+  var touch = { quietUntil: 0, down: false, frames: 0, slow: 0, worst: 0, last: 0, first: 0, raf: 0 };
 
   function frameTick(t) {
+    if (!touch.last) touch.first = t;
     if (touch.last) {
       var dt = t - touch.last;
       touch.frames += 1;
@@ -437,11 +439,16 @@
   }
 
   function reportFrames() {
-    if (touch.frames >= 20 && kiosk && kiosk.perf) {
-      try { kiosk.perf('frames=' + touch.frames + ' slow=' + touch.slow + ' worst_ms=' + Math.round(touch.worst)); } catch (e) { /* ignore */ }
+    var ms = Math.round(touch.last - touch.first);
+    if (touch.frames >= 3 && ms > 0) {
+      var line = 'frames=' + touch.frames + ' over_ms=' + ms + ' fps=' + Math.round((touch.frames * 1000) / ms) +
+        ' slow=' + touch.slow + ' worst_ms=' + Math.round(touch.worst);
+      window.statpadLastPerf = line;
+      if (kiosk && kiosk.perf) {
+        try { kiosk.perf(line); } catch (e) { /* ignore */ }
+      }
     }
-    window.statpadLastPerf = { frames: touch.frames, slow: touch.slow, worst: Math.round(touch.worst) };
-    touch.frames = 0; touch.slow = 0; touch.worst = 0; touch.last = 0;
+    touch.frames = 0; touch.slow = 0; touch.worst = 0; touch.last = 0; touch.first = 0;
   }
 
   function touchActive(holdMs) {
@@ -495,10 +502,13 @@
 
   function openDrawer(open) {
     if (open) renderDrawer();
-    if ($('drawer').hidden === open && kiosk && kiosk.note) {
+    if (state.drawerOpen !== open && kiosk && kiosk.note) {
       try { kiosk.note(open ? 'settings drawer opened' : 'settings drawer closed'); } catch (e) { /* ignore */ }
     }
-    $('drawer').hidden = !open;
+    state.drawerOpen = open;
+    // The drawer slides by moving, never by resizing, so the graphics chip
+    // can do it without the page being laid out again.
+    $('drawer').classList.toggle('open', open);
   }
 
   // ---------- data ----------
@@ -569,13 +579,17 @@
       state.selected = key2 === state.data.weather.todayKey ? null : key2;
       state.showAdvice = false;
       renderWeather();
+      // A short fade marks the change of day. Opacity only: cheap to draw.
+      $('day').classList.remove('swap');
+      void $('day').offsetWidth;
+      $('day').classList.add('swap');
     } else if (target === $('temp') || $('temp').contains(target)) {
       state.showHourly = !state.showHourly;
       renderWeather();
     } else if (target === $('advisory') || $('advisory').contains(target)) {
       state.showAdvice = !state.showAdvice;
       renderWeather();
-    } else if (!$('drawer').hidden && !$('drawer').contains(target)) {
+    } else if (state.drawerOpen && !$('drawer').contains(target)) {
       openDrawer(false);
     }
   });
@@ -610,7 +624,7 @@
   setInterval(load, POLL_MS);
   setInterval(function () {
     // An ambient display should drift back to today once nobody is using it.
-    if ((state.selected || state.showHourly || state.showAdvice || !$('drawer').hidden) &&
+    if ((state.selected || state.showHourly || state.showAdvice || state.drawerOpen) &&
         Date.now() - state.lastTouch > RETURN_TO_TODAY_MS) {
       state.selected = null;
       state.showHourly = false;

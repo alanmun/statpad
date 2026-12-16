@@ -80,7 +80,7 @@
     if (past) { past.click(); results.push(measure('past day selected')); }
     window.statpad.openDrawer(true);
     var d = document.getElementById('drawer').getBoundingClientRect();
-    results.push({ label: 'drawer', height: Math.round(d.height), rows: document.querySelectorAll('.set-row').length });
+    results.push({ label: 'drawer', height: Math.round(d.height), rows: document.querySelectorAll('.set-row').length, problems: document.getElementById('drawer').classList.contains('open') ? [] : ['drawer did not open'] });
     var pre = document.createElement('pre');
     pre.id = 'selftest';
     pre.textContent = JSON.stringify(results);
