@@ -313,7 +313,7 @@
     html += '</div><div class="ed-row tight"><span class="ed-label">Repeat</span>';
     REPEAT_CHOICES.forEach(function (c) { html += edBtn('repeat:' + c[0], c[1], d.repeat === c[0] ? 'on' : ''); });
     // A rule the dashboard cannot describe. It is kept unless another is picked.
-    if (d.repeat0 === 'custom') html += edBtn('repeat:custom', 'Own', d.repeat === 'custom' ? 'on' : '');
+    if (d.repeat0 === 'custom') html += edBtn('repeat:custom', 'Idk', d.repeat === 'custom' ? 'on' : '');
     html += '</div><input id="ed-where" class="ed-input" type="text" maxlength="200" placeholder="Where" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(d.where) + '">' +
       '<div class="ed-actions">';
     if (d.choose && !d.busy) {
