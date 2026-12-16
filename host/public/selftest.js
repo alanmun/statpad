@@ -59,7 +59,24 @@
       out.tempDigits = Math.round(num.height) + 'px tall, ' + Math.round(num.width) + ' wide in ' + $('temp').clientWidth;
     }
     var t = $('temp');
-    if (t.scrollWidth > t.clientWidth + 1) out.problems.push('temperature overflows its button');
+    // Three-character temperatures are the widest. The sum of the parts is
+    // compared, since centered content can spill on the left unnoticed.
+    var nums = [t.querySelector('.t-num')].concat([].slice.call(t.querySelectorAll('.t-range span')));
+    var real = nums.map(function (el) { return el.textContent; });
+    ['100', '-18'].forEach(function (n) {
+      nums.forEach(function (el, i) { el.textContent = i ? real[i].charAt(0) + ' ' + n + '°' : n; });
+      var box = t.getBoundingClientRect();
+      [].forEach.call(t.querySelectorAll('svg, .t-num, .t-unit, .t-range span'), function (el) {
+        var b = el.getBoundingClientRect();
+        var gap = Math.round(Math.min(b.left - box.left, box.right - b.right, b.top - box.top, box.bottom - b.bottom));
+        if (b.left < box.left + 5 || b.right > box.right - 5) out.problems.push('at ' + n + ' degrees the temperature box is too tight, ' + gap + 'px');
+        if (out.tempGap === undefined || Math.min(b.left - box.left, box.right - b.right) < out.tempGap) out.tempGap = Math.round(Math.min(b.left - box.left, box.right - b.right));
+      });
+    });
+    nums.forEach(function (el, i) { el.textContent = real[i]; });
+    [].forEach.call(t.querySelectorAll('.t-range span'), function (el) {
+      if (el.offsetHeight > 70) out.problems.push('a high or low wraps onto two lines');
+    });
     [].forEach.call(document.querySelectorAll('.ev'), function (ev, i) {
       if (ev.scrollWidth > ev.clientWidth + 1) out.problems.push('event ' + i + ' overflows');
     });
@@ -110,6 +127,9 @@
     results.push(measure('hourly open'));
     document.getElementById('advisory').click();
     results.push(measure('hourly and advice open'));
+    document.getElementById('temp').click();
+    results.push(measure('advice open'));
+    document.getElementById('temp').click();
     document.getElementById('temp').click();
     document.getElementById('advisory').click();
     // Drag the strip somewhere, tap a day, and the strip must not move.

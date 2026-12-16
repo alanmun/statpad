@@ -199,16 +199,16 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .btn:active, .btn.on { top: var(--depth); box-shadow: 0 0 0 var(--ink); }
 .btn.on { border-color: var(--lav); color: var(--lav); }
 
-#advisory { flex: 0 0 250px; height: 210px; margin-right: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#advisory { flex: 0 0 220px; height: 210px; margin-right: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 #advisory .adv-icon { color: var(--mint); }
 #advisory .adv-title { font-size: 42px; margin-top: 2px; }
 #temp { flex: 1 1 0; height: 210px; display: flex; align-items: center; justify-content: center; }
-#temp .t-icon { color: var(--sky); margin-right: 22px; }
+#temp .t-icon { color: var(--sky); margin-right: 16px; }
 #temp .t-fig { display: flex; align-items: center; }
-#temp .t-num { font-size: 150px; line-height: 1; }
+#temp .t-num { font-size: 136px; line-height: 1; }
 #temp .t-range span { display: block; }
 #temp .t-unit { font-size: 50px; align-self: flex-start; margin-top: 30px; color: var(--dim); }
-#temp .t-range { font-size: 42px; color: var(--dim); margin-left: 22px; text-align: left; line-height: 1.3; }
+#temp .t-range { font-size: 42px; color: var(--dim); margin-left: 16px; text-align: left; line-height: 1.3; white-space: nowrap; }
 
 /* At rest: as big as the space allows. The number gets its own line and the
    sky and the high and low sit under it. */

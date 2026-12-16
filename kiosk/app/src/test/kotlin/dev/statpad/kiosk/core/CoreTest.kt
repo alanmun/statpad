@@ -180,6 +180,14 @@ class BumpDetectorTest {
     }
 
     @Test
+    fun anUpsideDownTabletIsQuietAndAKnockIsABump() {
+        val d = BumpDetector()
+        var t = 0L
+        repeat(60) { assertFalse(d.feed(0.1f, -9.7f, 1.2f, t)); t += 20 }
+        assertTrue(d.feed(0.1f, -12.5f, 1.2f, t))
+    }
+
+    @Test
     fun oneKnockCountsOnce() {
         val d = BumpDetector()
         var t = 0L

@@ -45,14 +45,16 @@ sh_ settings put global bluetooth_on 0
 
 step "Removing the navigation bar"
 # Pushes the bar off the bottom of the screen, so a swipe up from the bottom
-# edge belongs to the dashboard alone. Undo with: adb shell wm overscan reset
+# edge belongs to the dashboard alone. Android ties these offsets to the
+# physical sides of the tablet, so the top gets the same one: that is the bottom
+# when the tablet stands upside down. Undo with: adb shell wm overscan reset
 WINDOWS="$(sh_ dumpsys window windows | tr -d '\r' || true)"
 NAV="$(printf '%s\n' "$WINDOWS" | awk '/Window #.*NavigationBar/ {seen=1} seen && /mFrame=/ {print; seen=0}' | head -n 1 | sed -E 's/.*mFrame=\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\].*/\2 \4/' || true)"
 if [ -n "$NAV" ]; then
   set -- $NAV
   HEIGHT=$(( $2 - $1 ))
   if [ "$HEIGHT" -gt 0 ] && [ "$HEIGHT" -lt 200 ]; then
-    sh_ wm overscan "0,0,0,-$HEIGHT"
+    sh_ wm overscan "0,-$HEIGHT,0,-$HEIGHT"
     echo "   pushed $HEIGHT px off screen"
   fi
 else

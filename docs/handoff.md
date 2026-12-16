@@ -270,7 +270,8 @@ The tablet sits on a black bookshelf, propped on a small stand, plugged into the
 
 Decided:
 
-- Landscape, with the front camera on the top edge and a clear view of the room.
+- Landscape, with the front camera having a clear view of the room.
+- It must also work upside down, so the charging cable can leave from the top and clear whatever is below (Alan, 2026-12-16). The app turns the picture by itself, between the two landscapes only. Upside down, the camera is on the bottom edge, so nothing in front of or under the tablet may cover it.
 - Cable, charger and any smart plug are hidden behind the furniture.
 - Leave space behind and above the tablet for heat. Do not wedge it between books.
 - Use a stand so it is upright and stable, not leaning loose.

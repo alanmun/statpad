@@ -30,12 +30,14 @@ Run on a headless Android 9 emulator (1280 x 800, 160 dpi, no Google apps), whos
 | Nightly restart is silent | Works, screen stays off |
 | Firewall | Host reachable. Other addresses, other ports on the host, ping and name lookups all blocked |
 | Swipe up from the bottom edge opens settings | Works once the navigation bar is pushed off screen |
+| Upside down: picture, touch, keyboard, bump wake, hidden navigation bar, turning while asleep, cold boot | Works with simulated accelerometer input. Held in portrait or laid flat, it keeps the last landscape |
 | Page makes no third-party requests | Enforced twice: the page's security policy and the app both refuse them |
 
 ## What only the real tablet can answer
 
 - Whether the front camera driver is stable, and whether held open or opened per sample suits it better. Both modes are built. Switch with the `cameraHeldOpen` setting.
 - Whether bump wake works on the real accelerometer with the screen off.
+- Whether turning upside down works on the real accelerometer. If the ROM gets it wrong, `screenOrientation` in the app's manifest can be fixed to `reverseLandscape`.
 - Frame rate. The emulator holds 60 frames a second at full speed. Starved to roughly a quarter of that speed it dropped to 30 to 45 during scrolling, but its graphics are drawn in software, so this says little about the tablet. The app logs real frame timings (`perf` lines) every time the screen is touched.
 - The CPU cap value. 800 MHz while the screen is off is a placeholder.
 - Light sensor dimming, heat, power draw.

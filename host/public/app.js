@@ -545,7 +545,7 @@
     var kind = isToday ? skyKind(w.current.kind, w.current.isDay) : day.kind;
     var range = (isToday ? '<span>H ' + day.high + '°</span>' : '') + '<span>L ' + day.low + '°</span>';
     $('temp').className = 'btn' + (state.showHourly ? ' on' : '');
-    setHtml($('temp'), '<span class="t-icon">' + icon(kind, state.showHourly ? 80 : roomy ? 92 : 120) + '</span><span class="t-fig"><span class="t-num">' + big +
+    setHtml($('temp'), '<span class="t-icon">' + icon(kind, state.showHourly ? 80 : roomy ? 92 : 96) + '</span><span class="t-fig"><span class="t-num">' + big +
       '</span><span class="t-unit">' + u.temp + '</span></span><span class="t-range">' + range + '</span>');
 
     var conditions;
