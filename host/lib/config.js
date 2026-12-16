@@ -32,6 +32,9 @@ export function loadConfig(env = process.env) {
     dataDir: env.STATPAD_DATA_DIR || '',
     units,
     icsUrl,
+    // Only needed for changing events from the dashboard. Both are secrets.
+    googleClientId: (env.STATPAD_GOOGLE_CLIENT_ID || '').trim(),
+    googleClientSecret: (env.STATPAD_GOOGLE_CLIENT_SECRET || '').trim(),
     placeholders,
   };
 }

@@ -148,6 +148,14 @@
       if (Math.abs(pr.width - right.width) > 1 || Math.abs(pr.height - right.height) > 1) ep.push('the event does not cover the whole weather side');
       if (pane.querySelector('.ep-title').textContent !== rows[0].querySelector('.ev-title').textContent) ep.push('wrong event shown');
       if (document.querySelectorAll('.ev.sel').length !== 1) ep.push('the open event is not marked in the list');
+      var filler = document.createElement('div');
+      filler.className = 'ep-text';
+      filler.textContent = new Array(200).join('long notes ');
+      pane.appendChild(filler);
+      pane.scrollTop = 200;
+      if (pane.scrollTop !== 200) ep.push('long event details cannot be scrolled');
+      if (pane.scrollWidth > pane.clientWidth) ep.push('event details spill sideways');
+      pane.removeChild(filler);
       pane.querySelector('.ep-title').click();
       if (pane.hidden) ep.push('a tap inside the event closed it');
       document.querySelectorAll('.ev')[1].click();

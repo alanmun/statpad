@@ -108,6 +108,21 @@ export function createServer(store) {
         return sendJson(res, { error: 'Could not read that request.' }, 400);
       }
     }
+    const change = { '/api/event': 'create', '/api/event/update': 'update', '/api/event/delete': 'delete' }[req.url];
+    if (req.method === 'POST' && change) {
+      let input;
+      try {
+        input = JSON.parse(await readBody(req));
+      } catch {
+        return sendJson(res, { error: 'Could not read that request.' }, 400);
+      }
+      try {
+        if (!(await store.changeEvent(change, input))) return sendJson(res, { error: 'That change is not allowed.' }, 400);
+        return sendJson(res, store.snapshot());
+      } catch (err) {
+        return sendJson(res, { error: err.message }, 502);
+      }
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, SECURITY_HEADERS).end();
       return;
@@ -121,6 +136,24 @@ export function createServer(store) {
     }
     if (urlPath === '/api/dashboard') return sendJson(res, store.snapshot());
     if (urlPath === '/api/wake') return sendJson(res, store.wake());
+    if (urlPath === '/api/google/connect' || urlPath === '/api/google/callback') {
+      // The Google sign-in is done in a browser on the host machine itself.
+      // Nothing else on the network, the tablet included, can start or finish it.
+      const from = req.socket.remoteAddress || '';
+      const say = (status, text) => res.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' }).end(text);
+      if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(from)) return say(403, 'Open this on the host machine itself.');
+      try {
+        if (urlPath === '/api/google/connect') {
+          const port = req.socket.localPort;
+          res.writeHead(302, { ...SECURITY_HEADERS, Location: store.google.beginConnect(`http://127.0.0.1:${port}/api/google/callback`) }).end();
+          return;
+        }
+        await store.finishGoogleConnect(new URL(req.url, 'http://host').searchParams);
+        return say(200, 'statpad is connected to Google Calendar. You can close this tab.');
+      } catch (err) {
+        return say(400, err.message);
+      }
+    }
     if (urlPath === '/api/locations/search') {
       const q = new URL(req.url, 'http://host').searchParams.get('q') || '';
       try {
@@ -141,6 +174,7 @@ if (isMain) {
   const store = createStore(config, {
     locationFile: path.join(dataDir, 'locations.json'),
     prefsFile: path.join(dataDir, 'settings.json'),
+    googleFile: path.join(dataDir, 'google.json'),
   });
   await store.refreshAll();
   store.start();

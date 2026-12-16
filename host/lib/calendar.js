@@ -50,7 +50,7 @@ function describe(event, start, end, tz) {
     uid: String(event.uid || ''),
     // Shown when an event is tapped. Notes from Google can carry markup.
     where: plain(event.location, 160),
-    notes: plain(event.description, 600),
+    notes: plain(event.description, 2000),
   };
 }
 
@@ -120,6 +120,14 @@ export function parseCalendar(text, config, now = new Date()) {
     }
   }
 
+  return groupEvents(found, config, now);
+}
+
+// Sorts events and groups them by day, from today through the next two weeks.
+// Shared by the calendar link and the Google connection.
+export function groupEvents(found, config, now = new Date()) {
+  const todayKey = dayKey(now, config.tz);
+  const lastKey = addDays(todayKey, WINDOW_DAYS);
   const events = [];
   for (const e of found) {
     if (e.allDay) {
@@ -165,6 +173,8 @@ export function parseCalendar(text, config, now = new Date()) {
       id: `${e.uid}|${e.dayKey}|${e.startMs ?? ''}`,
       where: e.where,
       notes: e.notes,
+      // Present only with the Google connection: what is needed to change it.
+      edit: e.edit || null,
     });
   }
   return days;

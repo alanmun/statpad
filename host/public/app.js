@@ -204,6 +204,7 @@
   function openEvent(id) {
     state.eventId = id || '';
     renderEvent();
+    $('event-pane').scrollTop = 0;
     renderAgenda();
   }
 

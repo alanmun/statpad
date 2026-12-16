@@ -109,7 +109,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .ev.sel { border-color: var(--ink); }
 .ev.sel .ev-time, .ev.sel .ev-title { color: var(--ink); }
 /* Covers the whole weather side while an event is open. */
-#event-pane { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 3; background: var(--bg); padding: 34px 40px; overflow: hidden; }
+#event-pane { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 3; background: var(--bg); padding: 34px 40px; }
 #event-pane .ep-when { font-size: 38px; color: var(--lav); }
 #event-pane .ep-title { font-size: 76px; line-height: 1.08; margin: 14px 0 30px 0; }
 #event-pane .ep-label { font-size: 30px; color: var(--dim); margin-top: 22px; }

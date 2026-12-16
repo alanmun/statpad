@@ -390,3 +390,94 @@ test('calendar: notes lose their markup but keep where links point', () => {
   assert.equal(plain('<a href="https://example.com/">https://example.com/</a>', 600), 'https://example.com/');
   assert.equal(plain('one two https://example.com/very/long/address', 20), 'one two…');
 });
+
+// A stand-in for Google: one writable calendar with one event, one read-only.
+function fakeGoogle(calls) {
+  const json = (body, status = 200) => ({ ok: status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+  return async (url, opts = {}) => {
+    const u = String(url);
+    const method = opts.method || 'GET';
+    calls.push({ method, url: u, body: opts.body ? String(opts.body) : '' });
+    if (u.startsWith('https://oauth2.googleapis.com/token')) {
+      const form = new URLSearchParams(opts.body);
+      if (form.get('grant_type') === 'authorization_code') return json({ access_token: 'at1', refresh_token: 'rt1', expires_in: 3600 });
+      return json({ access_token: 'at2', expires_in: 3600 });
+    }
+    if (u.includes('/users/me/calendarList')) {
+      return json({ items: [
+        { id: 'me@example.com', summary: 'Mine', primary: true, selected: true, accessRole: 'owner', defaultReminders: [{ method: 'popup', minutes: 30 }] },
+        { id: 'other@example.com', summary: 'Shared', selected: true, accessRole: 'reader' },
+        { id: 'hidden@example.com', summary: 'Unticked', accessRole: 'owner' },
+      ] });
+    }
+    if (method === 'GET' && u.includes('/calendars/me%40example.com/events')) {
+      return json({ items: [
+        { id: 'ev1', summary: 'Dentist', location: 'Main St', start: { dateTime: '2026-12-16T15:00:00-05:00' }, end: { dateTime: '2026-12-16T16:00:00-05:00' }, reminders: { useDefault: true } },
+        { id: 'gone', status: 'cancelled', start: { dateTime: '2026-12-16T10:00:00-05:00' } },
+      ] });
+    }
+    if (method === 'GET' && u.includes('/calendars/other%40example.com/events')) {
+      return json({ items: [{ id: 'ev2', summary: 'Trip', start: { date: '2026-12-17' }, end: { date: '2026-12-19' }, reminders: { useDefault: false } }] });
+    }
+    if (method === 'DELETE') return { ok: true, status: 204, json: async () => null };
+    if (method === 'POST' || method === 'PATCH') return json({ id: 'new' });
+    return json({ error: { message: 'unexpected' } }, 404);
+  };
+}
+
+test('google: sign-in, reading every ticked calendar, and which events may be changed', async () => {
+  const { createGoogle, normalizeGoogle } = await import('../lib/google.js');
+  const calls = [];
+  const cfg = { ...loadConfig({ STATPAD_TZ: 'America/New_York', STATPAD_GOOGLE_CLIENT_ID: 'id', STATPAD_GOOGLE_CLIENT_SECRET: 'secret' }) };
+  const g = createGoogle(cfg, { fetchImpl: fakeGoogle(calls) });
+  assert.equal(g.connected(), false);
+  const url = new URL(g.beginConnect('http://127.0.0.1:8787/api/google/callback'));
+  assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
+  await assert.rejects(g.finishConnect(new URLSearchParams({ state: 'wrong', code: 'c' })));
+  const again = new URL(g.beginConnect('http://127.0.0.1:8787/api/google/callback'));
+  await g.finishConnect(new URLSearchParams({ state: again.searchParams.get('state'), code: 'c' }));
+  assert.equal(g.connected(), true);
+
+  const now = new Date('2026-12-16T14:00:00Z');
+  const raw = await g.loadEvents(now);
+  assert.deepEqual(raw.calendars.map((c) => c.id), ['me@example.com', 'other@example.com']);
+  const days = normalizeGoogle(raw, cfg, now);
+  assert.deepEqual(days.map((d) => d.key), ['2026-12-16', '2026-12-17', '2026-12-18']);
+  const dentist = days[0].events[0];
+  assert.equal(dentist.timeLabel, '3:00 PM');
+  assert.deepEqual(dentist.edit, { calendarId: 'me@example.com', eventId: 'ev1', calendar: 'Mine', canEdit: true, repeats: false, startKey: '2026-12-16', endKey: '2026-12-16', startMin: 900, endMin: 960, reminders: [30] });
+  assert.equal(days[1].events[0].edit.canEdit, false);
+  assert.equal(days[1].events[0].edit.endKey, '2026-12-18');
+});
+
+test('google: changes are checked before they are sent', async () => {
+  const { createGoogle } = await import('../lib/google.js');
+  const calls = [];
+  const cfg = loadConfig({ STATPAD_TZ: 'America/New_York', STATPAD_GOOGLE_CLIENT_ID: 'id', STATPAD_GOOGLE_CLIENT_SECRET: 'secret' });
+  const g = createGoogle(cfg, { fetchImpl: fakeGoogle(calls) });
+  const u = new URL(g.beginConnect('http://127.0.0.1:1/cb'));
+  await g.finishConnect(new URLSearchParams({ state: u.searchParams.get('state'), code: 'c' }));
+  await g.loadEvents(new Date('2026-12-16T14:00:00Z'));
+  const sent = () => calls.filter((c) => ['POST', 'PATCH', 'DELETE'].includes(c.method) && c.url.includes('/calendar/v3/'));
+  const good = { title: 'Lunch', startKey: '2026-12-18', endKey: '2026-12-18', startMin: 720, endMin: 780, reminders: [10, 60] };
+
+  assert.equal(await g.createEvent(good, cfg.tz), true);
+  const made = JSON.parse(sent()[0].body);
+  assert.equal(made.start.dateTime, '2026-12-18T12:00:00');
+  assert.equal(made.start.timeZone, 'America/New_York');
+  assert.deepEqual(made.reminders, { useDefault: false, overrides: [{ method: 'popup', minutes: 10 }, { method: 'popup', minutes: 60 }] });
+
+  assert.equal(await g.updateEvent({ ...good, allDay: true, endKey: '2026-12-19', calendarId: 'me@example.com', eventId: 'ev1' }, cfg.tz), true);
+  assert.equal(JSON.parse(sent()[1].body).end.date, '2026-12-20');
+  assert.equal(await g.deleteEvent({ calendarId: 'me@example.com', eventId: 'ev1' }), true);
+  assert.equal(sent().length, 3);
+
+  // Refused without reaching Google: a read-only calendar, an event that is
+  // not on the dashboard, an end before the start, a missing title.
+  assert.equal(await g.updateEvent({ ...good, calendarId: 'other@example.com', eventId: 'ev2' }, cfg.tz), false);
+  assert.equal(await g.deleteEvent({ calendarId: 'me@example.com', eventId: 'never-shown' }), false);
+  assert.equal(await g.createEvent({ ...good, endMin: 600 }, cfg.tz), false);
+  assert.equal(await g.createEvent({ ...good, title: '  ' }, cfg.tz), false);
+  assert.equal(await g.createEvent({ ...good, reminders: [-5] }, cfg.tz), false);
+  assert.equal(sent().length, 3);
+});

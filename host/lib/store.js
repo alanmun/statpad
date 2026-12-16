@@ -4,13 +4,17 @@
 
 import { fetchAlerts, normalizeAlerts } from './alerts.js';
 import { fetchCalendarText, parseCalendar, sampleCalendarText } from './calendar.js';
+import { createGoogle, normalizeGoogle } from './google.js';
 import { createLocationBook, searchPlaces } from './locations.js';
 import { createPrefs } from './prefs.js';
 import { fetchWeather, normalizeWeather } from './weather.js';
 
 const MINUTE = 60000;
 
-export function createStore(config, { fetchImpl = fetch, log = console.log, locationFile = null, prefsFile = null } = {}) {
+export function createStore(config, { fetchImpl = fetch, log = console.log, locationFile = null, prefsFile = null, googleFile = null } = {}) {
+  // Once Google is connected it replaces the calendar link: it shows every
+  // calendar on the account and allows changes.
+  const google = createGoogle(config, { fetchImpl, file: googleFile });
   const book = createLocationBook(locationFile, config.location);
   // The environment only supplies the defaults. Saved settings win.
   const prefs = createPrefs(prefsFile, { units: config.units });
@@ -31,7 +35,10 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
 
   const loaders = {
     weather: () => fetchWeather(place(), fetchImpl),
-    calendar: () => (config.icsUrl ? fetchCalendarText(config, fetchImpl) : null),
+    calendar: () => {
+      if (google.connected()) return google.loadEvents();
+      return config.icsUrl ? fetchCalendarText(config, fetchImpl) : null;
+    },
     alerts: () => fetchAlerts(place(), fetchImpl),
   };
 
@@ -103,10 +110,22 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
       }
     }
 
+    const raw = sources.calendar.raw;
+    const fromGoogle = google.connected() && raw && typeof raw === 'object';
+    out.calendar = {
+      // Whether events can be changed from the dashboard, and where new ones may go.
+      canEdit: Boolean(fromGoogle),
+      calendars: fromGoogle ? raw.calendars.filter((c) => c.writable).map((c) => ({ id: c.id, name: c.name, primary: c.primary })) : [],
+      problem: google.problem(),
+    };
     try {
-      const text = config.icsUrl ? sources.calendar.raw : sampleCalendarText(now);
-      if (text) out.agenda = parseCalendar(text, config, now);
-      if (!config.icsUrl) out.status.calendar = { ok: true, fetchedAt: nowMs, stale: false, error: null };
+      if (fromGoogle) {
+        out.agenda = normalizeGoogle(raw, config, now);
+      } else if (!google.connected()) {
+        const text = config.icsUrl ? raw : sampleCalendarText(now);
+        if (typeof text === 'string' && text) out.agenda = parseCalendar(text, config, now);
+        if (!config.icsUrl) out.status.calendar = { ok: true, fetchedAt: nowMs, stale: false, error: null };
+      }
     } catch (err) {
       out.status.calendar = { ...out.status.calendar, ok: false, error: `Could not read calendar: ${err.message}` };
     }
@@ -122,7 +141,7 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
   }
 
   function placeholders() {
-    const list = config.placeholders.slice();
+    const list = config.placeholders.filter((p) => !(p === 'calendar' && google.connected()));
     if (!book.chosen() && !config.hasLocation) list.unshift('location');
     return list;
   }
@@ -174,6 +193,25 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
 
   const search = (text) => searchPlaces(text, fetchImpl);
 
+  // Creates, changes or deletes one event, then reads the calendar again so
+  // the page shows what Google now holds. False means the request was refused
+  // before it reached Google.
+  async function changeEvent(kind, input) {
+    if (!google.connected()) return false;
+    let done = false;
+    if (kind === 'create') done = await google.createEvent(input, config.tz);
+    else if (kind === 'update') done = await google.updateEvent(input, config.tz);
+    else if (kind === 'delete') done = await google.deleteEvent(input);
+    if (done) await refresh('calendar');
+    return done;
+  }
+
+  async function finishGoogleConnect(params) {
+    await google.finishConnect(params);
+    sources.calendar.raw = null;
+    await refresh('calendar');
+  }
+
   // Asked by the kiosk app while the screen is off. Only a take-shelter warning
   // is allowed to wake the tablet at night.
   function wake(now = new Date()) {
@@ -181,5 +219,5 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
     return shelter ? { wake: true, reason: shelter.event, id: shelter.id } : { wake: false };
   }
 
-  return { refresh, refreshAll, start, snapshot, wake, sources, setLocation, forgetLocation, setSettings, search };
+  return { refresh, refreshAll, start, snapshot, wake, sources, setLocation, forgetLocation, setSettings, search, changeEvent, google, finishGoogleConnect };
 }
