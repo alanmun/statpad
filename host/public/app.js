@@ -11,7 +11,6 @@
   // switched off here without touching anything else.
   var PROPOSED = {
     countdown: true,       // "(26m)" on an event that starts soon
-    pastDayStats: true,    // a past day shows high, low and precipitation
     sunMoon: true,         // sun or moon beside the clock
     hideTodayHeading: false, // spec v1.0 keeps a date heading for every day
     fastBoilWhenCritical: true,
@@ -250,10 +249,9 @@
       '</span><span class="t-unit">' + u.temp + '</span><span class="t-range">' + range + '</span>');
 
     var conditions;
-    if (day.isPast && PROPOSED.pastDayStats) {
-      conditions = cond('thermo', 'High', day.high + '°') + cond('thermo', 'Low', day.low + '°') +
-        cond('drop', 'Precip', (Math.round(day.precip * 100) / 100) + ' ' + u.precip);
-    } else if (isToday) {
+    // Every day shows the same three conditions. The high and low already sit
+    // in the temperature box, so they are never repeated here.
+    if (isToday) {
       conditions = cond('drop', 'Humidity', w.current.humidity + '%') + cond('thermo', 'Feels like', w.current.feels + '°') +
         cond('wind', 'Wind', w.current.wind + ' ' + u.wind);
     } else {

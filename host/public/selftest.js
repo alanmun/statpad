@@ -102,7 +102,13 @@
       results.push(r);
     }
     var past = document.querySelector('.dcard.past');
-    if (past) { past.click(); results.push(measure('past day selected')); }
+    if (past) {
+      past.click();
+      var pr = measure('past day selected');
+      var labels = [].map.call(document.querySelectorAll('.cond-label'), function (l) { return l.textContent; }).join(',');
+      if (labels !== 'Humidity,Feels like,Wind') pr.problems.push('past day conditions are ' + labels);
+      results.push(pr);
+    }
     document.getElementById('drawer').style.transition = 'none';
     window.statpad.openDrawer(true);
     var d = document.getElementById('drawer').getBoundingClientRect();
