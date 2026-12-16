@@ -223,7 +223,7 @@
   // ---------- changing an event (needs the Google connection on the host) ----------
 
   var REMINDER_CHOICES = [[0, 'At start'], [10, '10m'], [30, '30m'], [60, '1h'], [1440, '1d']];
-  var REPEAT_CHOICES = [['none', 'Never'], ['daily', 'Day'], ['weekly', 'Week'], ['biweekly', '2 wk'], ['monthly', 'Month'], ['yearly', 'Year']];
+  var REPEAT_CHOICES = [['none', 'Never'], ['daily', 'Day'], ['weekly', 'Week'], ['biweekly', '2 wk'], ['monthly', 'Month'], ['quarterly', '3 mo'], ['halfyearly', '6 mo'], ['yearly', 'Year']];
   var LAST_SLOT = 1425; // 11:45 PM
 
   function canEdit(ev) {
@@ -310,11 +310,11 @@
     choices.sort(function (a, b) { return a - b; });
     html += '<div class="ed-row wrap"><span class="ed-label">Remind</span>';
     choices.forEach(function (m) { html += edBtn('rem:' + m, reminderLabel(m), d.reminders.indexOf(m) >= 0 ? 'on' : ''); });
-    html += '</div><div class="ed-row tight"><span class="ed-label">Repeat</span>';
+    html += '</div><div class="ed-row top"><span class="ed-label">Repeat</span><div class="ed-chips">';
     REPEAT_CHOICES.forEach(function (c) { html += edBtn('repeat:' + c[0], c[1], d.repeat === c[0] ? 'on' : ''); });
     // A rule the dashboard cannot describe. It is kept unless another is picked.
     if (d.repeat0 === 'custom') html += edBtn('repeat:custom', 'Idk', d.repeat === 'custom' ? 'on' : '');
-    html += '</div><input id="ed-where" class="ed-input" type="text" maxlength="200" placeholder="Where" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(d.where) + '">' +
+    html += '</div></div><input id="ed-where" class="ed-input" type="text" maxlength="200" placeholder="Where" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(d.where) + '">' +
       '<div class="ed-actions">';
     if (d.choose && !d.busy) {
       // A repeating event: Save or Delete opens into these three.

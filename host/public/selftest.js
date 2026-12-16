@@ -204,6 +204,12 @@
       click('rem:30'); click('rem:60');
       if (st.draft.reminders.join() !== '60') edp.push('reminders did not toggle: ' + st.draft.reminders.join());
       [].forEach.call(pane.querySelectorAll('.ed-row'), function (row) {
+        if (row.classList.contains('top')) {
+          var lines = {};
+          [].forEach.call(row.querySelectorAll('.btn'), function (b) { lines[Math.round(b.getBoundingClientRect().top / 20)] = 1; });
+          if (Object.keys(lines).length !== 2) edp.push('the repeat choices take ' + Object.keys(lines).length + ' lines');
+          return;
+        }
         var tops = [].map.call(row.children, function (c) { return Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2); });
         if (Math.max.apply(null, tops) - Math.min.apply(null, tops) > 12) edp.push('a row wraps onto a second line: ' + row.querySelector('.ed-label').textContent);
         if (row.lastElementChild.getBoundingClientRect().right > pane.getBoundingClientRect().right - 30) edp.push('a row runs past the edge: ' + row.querySelector('.ed-label').textContent);

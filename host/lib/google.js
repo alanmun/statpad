@@ -26,7 +26,7 @@ const MAX_REMINDER_MINUTES = 40320; // four weeks, Google's own limit
 // How often an event repeats, as the dashboard offers it. A rule that is none
 // of these (every third Tuesday, several weekdays) is "custom": shown, and left
 // exactly as it is unless another choice is picked.
-const REPEAT_RULES = { daily: 'FREQ=DAILY', weekly: 'FREQ=WEEKLY', biweekly: 'FREQ=WEEKLY;INTERVAL=2', monthly: 'FREQ=MONTHLY', yearly: 'FREQ=YEARLY' };
+const REPEAT_RULES = { daily: 'FREQ=DAILY', weekly: 'FREQ=WEEKLY', biweekly: 'FREQ=WEEKLY;INTERVAL=2', monthly: 'FREQ=MONTHLY', quarterly: 'FREQ=MONTHLY;INTERVAL=3', halfyearly: 'FREQ=MONTHLY;INTERVAL=6', yearly: 'FREQ=YEARLY' };
 
 export function repeatOf(recurrence) {
   const rules = (recurrence || []).filter((line) => line.startsWith('RRULE:'));
@@ -45,6 +45,8 @@ export function repeatOf(recurrence) {
   if (p.FREQ === 'WEEKLY' && every === 1) return 'weekly';
   if (p.FREQ === 'WEEKLY' && every === 2) return 'biweekly';
   if (p.FREQ === 'MONTHLY' && every === 1 && !p.BYDAY) return 'monthly';
+  if (p.FREQ === 'MONTHLY' && every === 3 && !p.BYDAY) return 'quarterly';
+  if (p.FREQ === 'MONTHLY' && every === 6 && !p.BYDAY) return 'halfyearly';
   if (p.FREQ === 'YEARLY' && every === 1 && !p.BYDAY) return 'yearly';
   return 'custom';
 }

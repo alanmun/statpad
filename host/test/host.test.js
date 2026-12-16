@@ -540,6 +540,8 @@ test('google: how often an event repeats can be read and changed', async () => {
   assert.equal(repeatOf(['RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR']), 'custom');
   assert.equal(repeatOf(['RRULE:FREQ=MONTHLY;BYDAY=2TU']), 'custom');
   assert.equal(repeatOf(undefined), 'none');
+  assert.equal(repeatOf(['RRULE:FREQ=MONTHLY;INTERVAL=3']), 'quarterly');
+  assert.equal(repeatOf(['RRULE:FREQ=MONTHLY;INTERVAL=6;BYMONTHDAY=26']), 'halfyearly');
 
   const calls = [];
   const cfg = loadConfig({ STATPAD_TZ: 'America/New_York', STATPAD_GOOGLE_CLIENT_ID: 'id', STATPAD_GOOGLE_CLIENT_SECRET: 'secret' });
@@ -571,4 +573,6 @@ test('google: how often an event repeats can be read and changed', async () => {
   assert.deepEqual(JSON.parse(sent()[4].body).recurrence, ['RRULE:FREQ=YEARLY']);
   await g.createEvent({ title: 'New', startKey: '2026-12-20', endKey: '2026-12-20', startMin: 60, endMin: 120, repeat: 'daily' }, cfg.tz);
   assert.deepEqual(JSON.parse(sent()[5].body).recurrence, ['RRULE:FREQ=DAILY']);
+  await g.updateEvent({ ...edit, scope: 'future', repeat: 'quarterly' }, cfg.tz);
+  assert.deepEqual(JSON.parse(sent()[6].body).recurrence, ['RRULE:FREQ=MONTHLY;INTERVAL=3']);
 });
