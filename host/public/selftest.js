@@ -22,7 +22,7 @@
     out.view = view.r + 'x' + view.b;
     var left = rect($('left'));
     var right = rect($('right'));
-    var ids = ['time', 'ampm', 'date', 'agenda', 'day-title', 'place', 'advisory', 'temp', 'conditions', 'strip'].filter(function (id) { return $(id).offsetHeight > 0; });
+    var ids = ['clock', 'ampm', 'date', 'agenda', 'day-title', 'place', 'advisory', 'temp', 'conditions', 'strip'].filter(function (id) { return $(id).offsetHeight > 0; });
     out.rects = {};
     ids.forEach(function (id) {
       var el = $(id);
@@ -33,7 +33,8 @@
       if (id !== 'strip' && !inside(r, home)) out.problems.push(id + ' leaves its panel');
     });
     if (overlaps(rect($('ampm')), rect($('sky')))) out.problems.push('clock overlaps the sun/moon icon');
-    if (overlaps(rect($('date')), rect($('agenda')))) out.problems.push('date overlaps the agenda');
+    if (overlaps(rect($('date')), rect($('ampm')))) out.problems.push('date overlaps AM/PM');
+    if ($('agenda').scrollTop === 0 && rect($('dateline')).b > rect($('agenda').firstElementChild).t) out.problems.push('date overlaps the first event');
     if ($('conditions').offsetHeight && overlaps(rect($('conditions')), rect($('strip')))) out.problems.push('conditions overlap the day strip');
     if (!$('hourly').hidden && overlaps(rect($('hourly')), rect($('strip')))) out.problems.push('hourly graph overlaps the day strip');
     if (!$('hourly').hidden && rect($('hourly')).b - rect($('hourly')).t < 120) out.problems.push('hourly graph is squeezed to ' + (rect($('hourly')).b - rect($('hourly')).t) + 'px');
@@ -291,6 +292,43 @@
     results.push({ label: 'event editor', problems: edp });
     document.querySelectorAll('.ev')[0].click();
 
+    // The clock: every time of day and every date has to fit, and scrolling the
+    // agenda folds it by exactly the distance scrolled.
+    var ck = [];
+    var get = function (id) { return document.getElementById(id); };
+    var keepTime = [get('time').className, get('time').innerHTML, get('date').textContent];
+    var widest = 0;
+    for (var h = 1; h <= 12; h += 1) {
+      for (var m = 0; m < 60; m += 1) {
+        get('time').className = h > 9 ? 'wide' : '';
+        get('time').innerHTML = h + '<span class="colon">:</span>' + (m < 10 ? '0' : '') + m;
+        widest = Math.max(widest, get('time').offsetWidth);
+      }
+    }
+    if (widest > get('clock').offsetWidth) ck.push('the widest time needs ' + widest + 'px');
+    get('time').className = keepTime[0];
+    get('time').innerHTML = keepTime[1];
+    var tightest = 999;
+    for (var dd = 0; dd < 366; dd += 1) {
+      get('date').textContent = new Date(2028, 0, 1 + dd).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+      tightest = Math.min(tightest, get('ampm').getBoundingClientRect().left - get('date').getBoundingClientRect().right);
+    }
+    if (tightest < 12) ck.push('the longest date leaves ' + Math.round(tightest) + 'px before AM/PM');
+    get('date').textContent = keepTime[2];
+    var list = get('agenda');
+    var folds = [0, 40, 110, 200].map(function (top) {
+      list.scrollTop = top;
+      list.dispatchEvent(new Event('scroll'));
+      var c = get('clock').getBoundingClientRect();
+      var d = get('dateline').getBoundingClientRect();
+      if (list.scrollTop !== top) ck.push('the agenda is too short to test a scroll of ' + top);
+      if (c.bottom > d.top) ck.push('the clock runs into the date at ' + top);
+      if (top >= 110 && d.bottom > list.getBoundingClientRect().top) ck.push('the date covers events at ' + top);
+      if (top < 110 && d.bottom > list.firstElementChild.getBoundingClientRect().top) ck.push('the date covers the first event at ' + top);
+      return Math.round(c.height) + '/' + Math.round(d.bottom);
+    });
+    results.push({ label: 'clock folds with the agenda', problems: ck, widest: widest, tightest: Math.round(tightest), folds: folds });
+
     document.getElementById('agenda').scrollTop = 120;
     document.getElementById('strip').scrollLeft = 300;
     document.getElementById('temp').click();
@@ -301,6 +339,7 @@
     if (st.selected || st.showHourly || st.showAdvice || st.drawerOpen) rp.push('a selection or toggle survived the reset');
     if (document.querySelectorAll('.btn.on').length !== document.querySelectorAll('#drawer .btn.on').length) rp.push('a button is still pressed');
     if (document.getElementById('agenda').scrollTop !== 0) rp.push('agenda is not at the top');
+    if (Math.round(document.getElementById('clock').getBoundingClientRect().height) !== 200) rp.push('the clock did not grow back');
     if (document.getElementById('day-title').textContent !== 'Today') rp.push('today is not selected');
     var strip = document.getElementById('strip').getBoundingClientRect();
     var firstFull = [].filter.call(document.querySelectorAll('.dcard'), function (c) { var b = c.getBoundingClientRect(); return b.left >= strip.left; })[0];

@@ -244,6 +244,8 @@ How to build the boil:
 - Other text: three copies of the handwriting font with slightly nudged letter shapes, swapped per tick. Letter widths must be identical across the three or lines will shift sideways.
 - Keep movement to about one pixel. Speed is a setting and includes off.
 
+Decided by Alan on 2026-12-16: the time must be readable from a distance, so it takes the full width of its column at rest (digits 200 px tall). Scrolling the agenda shrinks it and slides the date up to give events the room, and it grows back at the top. AM/PM and the sun or moon sit on the date line, and the month is shortened so they fit.
+
 Proposed, not yet confirmed by Alan:
 
 - Decoration rules: drive the season by temperature as well as month, use no red, keep them in the corners at three or four items, and change them only when conditions change. Start with six sets: snow, rain, wind, clear night, cold and dry, and a mild default.

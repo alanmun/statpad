@@ -73,10 +73,10 @@
     if (!timeFormat || formatZone !== tz) {
       try {
         timeFormat = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true });
-        dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric' });
+        dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'short', day: 'numeric' });
       } catch (e) {
         timeFormat = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-        dateFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+        dateFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
       }
       formatZone = tz;
     }
@@ -96,13 +96,30 @@
     }
     if (hm !== lastClock) {
       lastClock = hm;
-      $('time').textContent = hm;
+      // A two-digit hour is drawn narrower, at the same height.
+      $('time').className = hm.length > 4 ? 'wide' : '';
+      $('time').innerHTML = hm.replace(':', '<span class="colon">:</span>');
       $('ampm').textContent = ampm;
       $('date').textContent = dateFormat.format(now);
       // The minute changed: event countdowns and "next" markers move too.
       renderAgenda();
     }
   }
+
+  // The clock shrinks as the agenda scrolls and grows back at the top. It
+  // follows the scroll position exactly, so it can never lag or disagree with
+  // it. FOLD matches --fold in style.css.
+  var FOLD = 110;
+  var CLOCK_HEIGHT = 200;
+  var folded = -1;
+  function placeClock() {
+    var by = Math.max(0, Math.min(FOLD, $('agenda').scrollTop));
+    if (by === folded) return;
+    folded = by;
+    $('clock').style.transform = 'scale(' + (1 - by / CLOCK_HEIGHT) + ')';
+    $('dateline').style.transform = 'translateY(' + -by + 'px)';
+  }
+  $('agenda').addEventListener('scroll', placeClock, { passive: true });
 
   // ---------- agenda ----------
 
@@ -590,7 +607,7 @@
 
     if (PROPOSED.sunMoon) {
       $('sky').className = w.current.isDay ? '' : 'night';
-      setHtml($('sky'), icon(w.current.isDay ? 'clear' : 'moon', 56));
+      setHtml($('sky'), icon(w.current.isDay ? 'clear' : 'moon', 50));
     }
     root.classList.remove('loading');
   }
@@ -1254,6 +1271,7 @@
     openDrawer(false);
     $('day').classList.remove('swap');
     $('agenda').scrollTop = 0;
+    placeClock();
     renderWeather();
     if (changed && kiosk && kiosk.note) {
       try { kiosk.note('view reset to rest'); } catch (e) { /* ignore */ }
