@@ -124,14 +124,17 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .ed-input.ed-title { height: 82px; font-size: 48px; margin: 0 0 16px 0; }
 .ed-input:focus { border-color: var(--lav); }
 .ed-input::placeholder { color: #666; }
-.ed-row { display: flex; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
-.ed-label { flex: 0 0 130px; font-size: 32px; color: var(--dim); }
-.ed-row .btn { min-width: 84px; height: 56px; padding: 0 16px; margin-right: 12px; font-size: 30px; }
-.ed-value { font-size: 36px; min-width: 190px; text-align: center; margin-right: 12px; white-space: nowrap; }
-.ed-value.wide { min-width: 250px; }
+.ed-row { display: flex; align-items: center; flex-wrap: nowrap; margin-bottom: 8px; }
+.ed-row.wrap { flex-wrap: wrap; }
+.ed-label { flex: 0 0 104px; font-size: 32px; color: var(--dim); }
+.ed-row .btn { flex: 0 0 auto; min-width: 76px; height: 56px; padding: 0 14px; margin-right: 10px; font-size: 30px; white-space: nowrap; }
+.ed-value { font-size: 36px; min-width: 170px; text-align: center; margin-right: 10px; white-space: nowrap; }
+.ed-value.wide { min-width: 220px; }
 .ed-actions { display: flex; align-items: center; margin-top: 12px; }
 #event-pane.editing { padding-top: 26px; }
-.ed-actions .btn { height: 70px; padding: 0 34px; margin-right: 18px; font-size: 36px; }
+.ed-actions .btn { flex: 0 0 auto; height: 70px; padding: 0 34px; margin-right: 18px; font-size: 36px; white-space: nowrap; }
+.ed-actions .btn.danger { margin: 0 0 var(--depth) 18px; }
+.ed-actions .ed-msg { flex: 1 1 0; min-width: 0; }
 .ed-actions .btn.danger { border-color: var(--red); color: var(--red); box-shadow: 0 var(--depth) 0 var(--red); }
 .ed-msg { font-size: 30px; color: var(--red); }
 .ed-msg.quiet { color: var(--dim); }

@@ -138,6 +138,9 @@
     var st = window.statpad.state;
     var ep = [];
     var pane = document.getElementById('event-pane');
+    // Looked at as plain read-only events first, whatever the host allows.
+    st.data.calendar = { canEdit: false, calendars: [], problem: '' };
+    window.statpad.renderAll();
     var rows = document.querySelectorAll('.ev');
     if (rows.length < 2) ep.push('fewer than two events to try');
     else {
@@ -193,6 +196,14 @@
       if (value(0) === dayBefore) edp.push('the day did not change');
       click('rem:30'); click('rem:60');
       if (st.draft.reminders.join() !== '60') edp.push('reminders did not toggle: ' + st.draft.reminders.join());
+      [].forEach.call(pane.querySelectorAll('.ed-row'), function (row) {
+        var tops = [].map.call(row.children, function (c) { return Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2); });
+        if (Math.max.apply(null, tops) - Math.min.apply(null, tops) > 12) edp.push('a row wraps onto a second line: ' + row.querySelector('.ed-label').textContent);
+        if (row.lastElementChild.getBoundingClientRect().right > pane.getBoundingClientRect().right - 30) edp.push('a row runs past the edge: ' + row.querySelector('.ed-label').textContent);
+      });
+      var del = pane.querySelector('[data-ed="delete"]').getBoundingClientRect();
+      var sav = pane.querySelector('[data-ed="save"]').getBoundingClientRect();
+      if (del.left - sav.right < 200) edp.push('Delete is too close to Save');
       var acts = pane.querySelector('.ed-actions').getBoundingClientRect();
       if (acts.bottom > pane.getBoundingClientRect().bottom) edp.push('Save is below the fold by ' + Math.round(acts.bottom - pane.getBoundingClientRect().bottom) + ' px');
       click('allday');

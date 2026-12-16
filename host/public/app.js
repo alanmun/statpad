@@ -222,7 +222,7 @@
 
   // ---------- changing an event (needs the Google connection on the host) ----------
 
-  var REMINDER_CHOICES = [[0, 'At start'], [10, '10 min'], [30, '30 min'], [60, '1 hour'], [1440, '1 day']];
+  var REMINDER_CHOICES = [[0, 'At start'], [10, '10m'], [30, '30m'], [60, '1h'], [1440, '1d']];
   var LAST_SLOT = 1425; // 11:45 PM
 
   function canEdit(ev) {
@@ -248,9 +248,9 @@
 
   function reminderLabel(min) {
     for (var i = 0; i < REMINDER_CHOICES.length; i += 1) if (REMINDER_CHOICES[i][0] === min) return REMINDER_CHOICES[i][1];
-    if (min % 1440 === 0) return min / 1440 + ' days';
-    if (min % 60 === 0) return min / 60 + ' hours';
-    return min + ' min';
+    if (min % 1440 === 0) return min / 1440 + 'd';
+    if (min % 60 === 0) return min / 60 + 'h';
+    return min + 'm';
   }
 
   // Now, in the home time zone, as a day key and minutes into the day.
@@ -305,12 +305,13 @@
     var choices = REMINDER_CHOICES.map(function (c) { return c[0]; });
     d.reminders.forEach(function (m) { if (choices.indexOf(m) < 0) choices.push(m); });
     choices.sort(function (a, b) { return a - b; });
-    html += '<div class="ed-row"><span class="ed-label">Remind</span>';
+    html += '<div class="ed-row wrap"><span class="ed-label">Remind</span>';
     choices.forEach(function (m) { html += edBtn('rem:' + m, reminderLabel(m), d.reminders.indexOf(m) >= 0 ? 'on' : ''); });
     html += '</div><input id="ed-where" class="ed-input" type="text" maxlength="200" placeholder="Where" autocomplete="off" autocorrect="off" spellcheck="false" value="' + esc(d.where) + '">' +
       '<div class="ed-actions">' + edBtn('save', d.busy ? 'Saving' : 'Save') +
-      (d.eventId ? edBtn('delete', d.sure ? 'Really delete?' : 'Delete', 'danger') : '') +
-      (d.msg ? '<span class="ed-msg">' + esc(d.msg) + '</span>' : '<span class="ed-msg quiet">' + (d.repeats ? 'Changes only this one of the series.' : '') + '</span>') + '</div>';
+      (d.msg ? '<span class="ed-msg">' + esc(d.msg) + '</span>' : '<span class="ed-msg quiet">' + (d.repeats ? 'Changes only this one of the series.' : '') + '</span>') +
+      // Far from Save, and it asks again before it deletes.
+      (d.eventId ? edBtn('delete', d.sure ? 'Really delete?' : 'Delete', 'danger') : '') + '</div>';
     if (d.notes) html += '<div class="ep-label">Notes</div><div class="ep-text">' + linked(d.notes) + '</div>';
     setHtml(pane, html);
     pane.classList.add('editing');
@@ -323,6 +324,8 @@
     if ($('ed-title')) d.title = $('ed-title').value;
     if ($('ed-where')) d.where = $('ed-where').value;
   }
+
+  var sureTimer = 0;
 
   function clampMin(min) { return Math.max(0, Math.min(LAST_SLOT, min)); }
 
@@ -358,8 +361,13 @@
       if (at >= 0) d.reminders.splice(at, 1);
       else if (d.reminders.length < 5) d.reminders.push(n);
     } else if (bits[0] === 'delete') {
-      if (!wasSure) d.sure = true;
-      else return sendDraft('api/event/delete');
+      if (wasSure) return sendDraft('api/event/delete');
+      d.sure = true;
+      // The question goes away by itself, so a stray tap later is a first tap again.
+      clearTimeout(sureTimer);
+      sureTimer = setTimeout(function () {
+        if (state.draft === d && d.sure && !d.busy) { keepTyped(); d.sure = false; renderEditor(); }
+      }, 4000);
     } else if (bits[0] === 'save') {
       if (!d.title.trim()) d.msg = 'Give it a title first.';
       else return sendDraft(d.eventId ? 'api/event/update' : 'api/event');
