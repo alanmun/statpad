@@ -50,13 +50,26 @@ function describe(event, start, end, tz) {
     uid: String(event.uid || ''),
     // Shown when an event is tapped. Notes from Google can carry markup.
     where: plain(event.location, 160),
-    notes: plain(event.description, 400),
+    notes: plain(event.description, 600),
   };
 }
 
-function plain(text, max) {
-  const flat = String(text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
+export function plain(text, max) {
+  const flat = String(text || '')
+    // Keep where a link points, since the page turns addresses into links.
+    .replace(/<a\b[^>]*?href\s*=\s*["']?([^"'\s>]+)[^>]*>([\s\S]*?)<\/a>/gi, (m, href, label) => {
+      const text = label.replace(/<[^>]*>/g, ' ').trim();
+      return !text || text === href || !/^https?:/i.test(href) ? ` ${text || href} ` : ` ${text} ${href} `;
+    })
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (flat.length <= max) return flat;
+  // Cut between words, so a web address is never left half there.
+  const cut = flat.slice(0, max);
+  const space = cut.lastIndexOf(' ');
+  return `${cut.slice(0, space > 0 ? space : max).trimEnd()}…`;
 }
 
 // Parses calendar text and returns the events from today through the next two

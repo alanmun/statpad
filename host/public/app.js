@@ -169,6 +169,18 @@
     return null;
   }
 
+  // Web addresses in an event become links. Everything else stays plain text.
+  function linked(text) {
+    return String(text).split(/(https?:\/\/[^\s<>"']+)/).map(function (part, i) {
+      if (i % 2 === 0) return esc(part);
+      var tail = (part.match(/[.,;:!?)\]]+$/) || [''])[0];
+      var url = tail ? part.slice(0, -tail.length) : part;
+      var label = url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+      if (label.length > 44) label = label.slice(0, 43) + '…';
+      return '<a class="ep-link" target="_blank" rel="noopener noreferrer" href="' + esc(url) + '">' + esc(label) + '</a>' + esc(tail);
+    }).join('');
+  }
+
   function renderEvent() {
     var pane = $('event-pane');
     var found = state.eventId ? findEvent(state.eventId) : null;
@@ -183,8 +195,8 @@
     var when = (day.isToday ? 'Today' : day.weekday + ' ' + day.dayNum) + ', ' +
       (ev.allDay ? 'all day' : ev.timeLabel + (ev.endLabel ? ' to ' + ev.endLabel : ''));
     var html = '<div class="ep-when">' + esc(when) + '</div><div class="ep-title">' + esc(ev.title) + '</div>';
-    if (ev.where) html += '<div class="ep-label">Where</div><div class="ep-text">' + esc(ev.where) + '</div>';
-    if (ev.notes) html += '<div class="ep-label">Notes</div><div class="ep-text">' + esc(ev.notes) + '</div>';
+    if (ev.where) html += '<div class="ep-label">Where</div><div class="ep-text">' + linked(ev.where) + '</div>';
+    if (ev.notes) html += '<div class="ep-label">Notes</div><div class="ep-text">' + linked(ev.notes) + '</div>';
     setHtml(pane, html);
     pane.hidden = false;
   }

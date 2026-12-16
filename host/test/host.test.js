@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { normalizeAlerts, tierOf } from '../lib/alerts.js';
-import { parseCalendar, sampleCalendarText } from '../lib/calendar.js';
+import { parseCalendar, plain, sampleCalendarText } from '../lib/calendar.js';
 import { loadConfig } from '../lib/config.js';
 import { createPrefs } from '../lib/prefs.js';
 import { clean, createLocationBook, parseQuery, searchPlaces } from '../lib/locations.js';
@@ -383,4 +383,10 @@ test('locations: one can be thrown away, but never the last', async () => {
   } finally {
     server.close();
   }
+});
+
+test('calendar: notes lose their markup but keep where links point', () => {
+  assert.equal(plain('<b>Bring</b> ID.<br><a href="https://example.com/a?x=1&amp;y=2">Join here</a>', 600), 'Bring ID. Join here https://example.com/a?x=1&y=2');
+  assert.equal(plain('<a href="https://example.com/">https://example.com/</a>', 600), 'https://example.com/');
+  assert.equal(plain('one two https://example.com/very/long/address', 20), 'one two…');
 });
