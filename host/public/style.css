@@ -204,12 +204,14 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 
 /* ---------- decorations, notes, settings ---------- */
 
-#decor { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; z-index: 1; }
-#decor .decor-item { position: absolute; opacity: 0.75; }
-/* The larger decorations live in the open band under the conditions row.
-   They step aside whenever that band is used for something. */
-#root.band-busy #decor .in-band { display: none; }
-#left, #right { position: relative; z-index: 2; }
+/* Decorations sit inside the scrolling lists and move with them. */
+.deco { display: inline-block; opacity: 0.8; flex: 0 0 auto; }
+.c-ink { color: var(--ink); } .c-sky { color: var(--sky); } .c-mint { color: var(--mint); }
+.c-sun { color: var(--sun); } .c-pink { color: var(--pink); }
+.ag-day { display: flex; align-items: center; justify-content: space-between; padding-right: 14px; }
+.ag-end { display: flex; align-items: center; justify-content: center; margin: 30px 0 10px 0; }
+.ag-end .deco { margin: 0 16px; }
+.strip-deco { margin: 0 8px var(--depth) 8px; }
 
 #note { position: absolute; left: 36px; bottom: 8px; font-size: 28px; color: var(--dim); z-index: 5; background: var(--bg); padding: 2px 10px; border-radius: 8px; }
 

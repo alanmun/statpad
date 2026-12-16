@@ -126,7 +126,7 @@
       var day = data.agenda[d];
       if (!(PROPOSED.hideTodayHeading && day.isToday)) {
         var two = day.dayNum < 10 ? '0' + day.dayNum : String(day.dayNum);
-        html += '<div class="ag-day">' + two + ' ' + esc(day.weekday) + '</div>';
+        html += '<div class="ag-day"><span>' + two + ' ' + esc(day.weekday) + '</span>' + deco(d, 36) + '</div>';
       }
       for (e = 0; e < day.events.length; e += 1) {
         var ev = day.events[e];
@@ -145,6 +145,7 @@
           esc(ev.title) + '</span>' + count + '</div>';
       }
     }
+    if (html && state.decorSet) html += '<div class="ag-end">' + deco(0, 40) + deco(1, 52) + deco(2, 40) + '</div>';
     if (!html) {
       html = '<div class="empty">' + (data.status.calendar.ok ? 'Nothing coming up.' : 'Calendar unavailable.') + '</div>';
     }
@@ -224,6 +225,7 @@
     }
     $('day-main').style.visibility = '';
     var w = data.weather;
+    renderDecor(w);
     var day = findDay(state.selected || w.todayKey) || findDay(w.todayKey) || w.days[0];
     var isToday = day.isToday;
     var u = w.units;
@@ -260,7 +262,6 @@
 
     $('day').classList.toggle('with-hourly', state.showHourly);
     $('day').classList.toggle('with-advice', state.showAdvice);
-    root.classList.toggle('band-busy', state.showHourly || state.showAdvice || Boolean(state.severe));
     $('hourly').hidden = !state.showHourly;
     setHtml($('hourly'), state.showHourly ? renderHourly(day, w) : '');
     // Sizes are set from script, not written into the markup: the page's
@@ -270,13 +271,22 @@
     });
 
     // The expanded day never also appears in the strip.
-    var strip = '';
+    var strip = deco(0, 44, 'strip-deco');
+    var before = null;
+    var marks = 1;
     w.days.forEach(function (d) {
       if (d.key === day.key) return;
+      // Where the past ends, and where a new week starts.
+      if (before && ((before.isPast && !d.isPast) || (!d.isPast && d.weekday === 'Monday'))) {
+        strip += deco(marks, 44, 'strip-deco');
+        marks += 1;
+      }
+      before = d;
       strip += '<button type="button" class="btn dcard' + (d.isPast ? ' past' : '') + (d.isToday ? ' today' : '') +
         '" data-day="' + d.key + '"><span class="dc-day">' + (d.isToday ? 'Today' : esc(d.weekday.slice(0, 3)) + ' ' + d.dayNum) +
         '</span>' + icon(d.kind, 62) + '<span class="dc-high">' + d.high + '°</span><span class="dc-low">' + d.low + '°</span></button>';
     });
+    strip += deco(marks, 44, 'strip-deco');
     setHtml($('strip'), strip);
     // At rest the strip starts at today or tomorrow. Past days sit off to the
     // left and appear when it is dragged.
@@ -292,7 +302,6 @@
       setHtml($('sky'), icon(w.current.isDay ? 'clear' : 'moon', 56));
     }
     root.classList.remove('loading');
-    renderDecor(w);
   }
 
   // ---------- severe weather ----------
@@ -324,7 +333,6 @@
         '</div><div class="al-instruction">' + esc(warning.instruction) + '</div>');
     }
     state.severe = Boolean(shelter || warning);
-    root.classList.toggle('band-busy', state.showHourly || state.showAdvice || state.severe);
     applyBoil();
   }
 
@@ -352,29 +360,26 @@
     cold: [['frost', 'sky'], ['pine', 'mint'], ['icicle', 'sky'], ['breath', 'ink']],
     mild: [['sprout', 'mint'], ['star', 'pink'], ['leaf', 'mint'], ['sprout', 'mint']],
   };
-  // Corner spots that stay clear of the information.
-  // Spots that stay clear of the information: one by the clock, three in the
-  // open band between the conditions row and the day strip.
-  var SPOTS = [[440, 112, 40], [596, 452, 66], [884, 474, 54], [1150, 448, 66]];
+  // Decorations live inside the things that scroll, so they travel with the
+  // agenda and the day strip under a finger. The fixed parts of the screen
+  // carry none. Placement follows fixed rules, never chance: one at the end of
+  // every agenda day heading, a small group closing the agenda, one at each
+  // end of the day strip and one wherever the strip crosses from the past
+  // into today or from one week into the next.
+  function deco(i, size, extra) {
+    var set = DECOR[state.decorSet];
+    if (!set) return '';
+    var item = set[i % set.length];
+    return '<span class="deco c-' + item[1] + (extra ? ' ' + extra : '') + '">' + icon(item[0], size) + '</span>';
+  }
 
   function renderDecor(w) {
     var set = decorSetFor(w);
     // Decorations change only when conditions change.
     if (set === state.decorSet) return;
     state.decorSet = set;
-    var holder = $('decor');
-    holder.innerHTML = '';
-    DECOR[set].forEach(function (item, i) {
-      var spot = SPOTS[i];
-      var el = document.createElement('span');
-      el.className = 'decor-item' + (i > 0 ? ' in-band' : '');
-      el.style.left = spot[0] + 'px';
-      el.style.top = spot[1] + 'px';
-      el.style.color = 'var(--' + item[1] + ')';
-      el.innerHTML = icon(item[0], spot[2]);
-      holder.appendChild(el);
-    });
     root.setAttribute('data-decor', set);
+    renderAgenda();
   }
 
   // ---------- notes: stale, offline, sample data ----------

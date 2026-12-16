@@ -45,13 +45,12 @@
     [].forEach.call(document.querySelectorAll('.dcard, .cond, #advisory'), function (el) {
       if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 8) out.problems.push((el.id || el.className) + ' content overflows by ' + (el.scrollWidth - el.clientWidth) + 'x' + (el.scrollHeight - el.clientHeight));
     });
-    var band = document.querySelectorAll('#decor .in-band');
-    [].forEach.call(band, function (el) {
-      if (!el.offsetWidth) return;
-      ['conditions', 'strip', 'day-main'].forEach(function (id) { if (overlaps(rect(el), rect($(id)))) out.problems.push('a decoration overlaps ' + id); });
+    // Decorations may only live inside the two scrolling lists.
+    [].forEach.call(document.querySelectorAll('.deco'), function (el) {
+      if (!el.closest('#agenda') && !el.closest('#strip')) out.problems.push('a decoration sits outside the scrolling lists');
     });
-    var first = document.querySelector('#decor .decor-item');
-    if (first) ['time', 'ampm', 'date', 'sky'].forEach(function (id) { if (overlaps(rect(first), rect($(id)))) out.problems.push('clock decoration overlaps ' + id); });
+    if (!document.querySelectorAll('#agenda .deco').length) out.problems.push('no decorations in the agenda');
+    if (!document.querySelectorAll('#strip .deco').length) out.problems.push('no decorations in the day strip');
     out.counts = {
       events: document.querySelectorAll('.ev').length,
       urgent: document.querySelectorAll('.ev.urgent').length,
@@ -60,7 +59,7 @@
       visibleCards: [].filter.call(document.querySelectorAll('.dcard'), function (c) { return inside(rect(c), rect($('strip'))); }).length,
       hourBars: document.querySelectorAll('.hbar').length,
       icons: document.querySelectorAll('svg.ic').length,
-      decor: document.querySelectorAll('#decor svg').length,
+      decor: document.querySelectorAll('.deco').length,
     };
     out.text = {
       time: $('time').textContent + ' ' + $('ampm').textContent,
