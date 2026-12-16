@@ -1,0 +1,217 @@
+/* statpad dashboard. Written for an old Android WebView (Chrome 66 and up), so
+   it avoids newer CSS such as flex gap, inset, clamp and aspect-ratio.
+   Colors: black is background, white is information, lavender is selection and
+   ordinary emphasis, red is urgency only, pastels are illustrations. */
+
+:root {
+  --bg: #000;
+  --ink: #fff;
+  --dim: #9a9a9a;
+  --lav: #b9a7ff;
+  --red: #ff3b3b;
+  --mint: #a8e6cf;
+  --pink: #f7b7d2;
+  --sun: #f6eaa0;
+  --sky: #a9c9f5;
+  --depth: 5px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  font-family: "StatpadHand", "Comic Neue", "Comic Sans MS", sans-serif;
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+/* The three boil fonts share identical letter widths, so swapping them never
+   moves a line. They are swapped by the same tick as the icons. */
+@font-face { font-family: "StatpadHand0"; src: url("fonts/hand-0.woff2") format("woff2"); }
+@font-face { font-family: "StatpadHand1"; src: url("fonts/hand-1.woff2") format("woff2"); }
+@font-face { font-family: "StatpadHand2"; src: url("fonts/hand-2.woff2") format("woff2"); }
+#root.boil-0 { font-family: "StatpadHand0", "Comic Neue", "Comic Sans MS", sans-serif; }
+#root.boil-1 { font-family: "StatpadHand1", "Comic Neue", "Comic Sans MS", sans-serif; }
+#root.boil-2 { font-family: "StatpadHand2", "Comic Neue", "Comic Sans MS", sans-serif; }
+
+#root {
+  position: absolute;
+  left: 0; top: 0; right: 0; bottom: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+/* Icons carry three pre-drawn frames. Only the current one is shown. */
+svg.ic { display: block; overflow: visible; }
+svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#root.boil-0 .f1, #root.boil-0 .f2,
+#root.boil-1 .f0, #root.boil-1 .f2,
+#root.boil-2 .f0, #root.boil-2 .f1 { display: none; }
+
+.scroll-y { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
+.scroll-x { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
+.scroll-y::-webkit-scrollbar, .scroll-x::-webkit-scrollbar { display: none; }
+
+/* ---------- left: clock and agenda ---------- */
+
+#left {
+  width: 40%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 26px 30px 0 36px;
+}
+
+#clock { white-space: nowrap; line-height: 1; position: relative; height: 170px; }
+#time { display: inline-block; line-height: 170px; }
+#time { font-size: 172px; letter-spacing: 2px; }
+#ampm { font-size: 44px; margin-left: 12px; color: var(--dim); }
+#sky { position: absolute; right: 0; top: 8px; color: var(--sun); }
+#sky.night { color: var(--sky); }
+#date { font-size: 40px; margin: 6px 0 18px 4px; }
+
+#agenda { flex: 1 1 0; min-height: 0; padding-bottom: 40px; }
+.ag-day { font-size: 30px; color: var(--dim); margin: 18px 0 8px 2px; }
+.ag-day:first-child { margin-top: 0; }
+.ev {
+  display: flex;
+  align-items: baseline;
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  border: 3px solid transparent;
+  border-radius: 14px;
+}
+.ev-time { flex: 0 0 150px; font-size: 30px; color: var(--dim); white-space: nowrap; }
+.ev-title { flex: 1 1 0; font-size: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-count { margin-left: 10px; font-size: 30px; white-space: nowrap; }
+.ev.next .ev-time, .ev.next .ev-title { color: var(--lav); }
+.ev.next { border-color: var(--lav); }
+.ev.urgent { border-color: var(--red); }
+.ev.urgent .ev-time, .ev.urgent .ev-count { color: var(--red); }
+.ev.urgent .ev-title { color: var(--ink); }
+.ev.past .ev-time, .ev.past .ev-title { color: #555; }
+.empty { font-size: 32px; color: var(--dim); margin-top: 10px; }
+
+#sep { width: 3px; margin: 34px 0; background: var(--ink); border-radius: 2px; opacity: 0.9; }
+
+/* ---------- right: weather ---------- */
+
+#right { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 26px 34px 0 34px; }
+#day { flex: 7 1 0; min-height: 0; display: flex; flex-direction: column; border: 4px solid transparent; border-radius: 22px; margin: -4px -10px 0 -10px; padding: 0 10px; }
+#day-head { display: flex; align-items: baseline; justify-content: space-between; }
+#day-title { font-size: 44px; }
+#place { font-size: 28px; color: var(--dim); }
+
+#day-main { display: flex; align-items: stretch; margin-top: 16px; }
+
+/* Buttons have shallow depth. A pressed or toggled-on button sinks into its
+   base, so the state never depends on color alone. */
+.btn {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 3px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 0 var(--depth) 0 var(--ink);
+  margin: 0 0 var(--depth) 0;
+  padding: 0;
+  outline: none;
+  position: relative;
+  top: 0;
+}
+.btn:active, .btn.on { top: var(--depth); box-shadow: 0 0 0 var(--ink); }
+.btn.on { border-color: var(--lav); color: var(--lav); }
+
+#advisory { flex: 0 0 250px; height: 210px; margin-right: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#advisory .adv-icon { color: var(--mint); }
+#advisory .adv-title { font-size: 34px; margin-top: 4px; }
+#temp { flex: 1 1 0; height: 210px; display: flex; align-items: center; justify-content: center; }
+#temp .t-icon { color: var(--sky); margin-right: 22px; }
+#temp .t-num { font-size: 150px; line-height: 1; }
+#temp .t-unit { font-size: 50px; align-self: flex-start; margin-top: 30px; color: var(--dim); }
+#temp .t-range { font-size: 34px; color: var(--dim); margin-left: 22px; text-align: left; line-height: 1.3; }
+
+#advice { font-size: 34px; margin-top: 16px; padding: 12px 18px; border: 3px solid var(--lav); border-radius: 16px; color: var(--ink); }
+
+#conditions { display: flex; margin-top: 18px; }
+.cond { flex: 1 1 0; display: flex; align-items: center; }
+.cond svg { color: var(--pink); margin-right: 10px; flex: 0 0 auto; }
+.cond-label { font-size: 24px; color: var(--dim); }
+.cond-value { font-size: 38px; }
+
+#hourly { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-end; margin-top: 12px; padding-bottom: 4px; }
+.hbar { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; text-align: center; }
+.hbar-temp { font-size: 24px; margin-bottom: 4px; }
+.hbar-fill { background: var(--ink); border-left: 1px solid var(--bg); border-right: 1px solid var(--bg); border-radius: 4px 4px 0 0; }
+.hbar-hour { font-size: 20px; color: var(--dim); margin-top: 4px; white-space: nowrap; }
+.hbar.past .hbar-fill { background: #555; }
+.hbar.past .hbar-temp { color: var(--dim); }
+.hbar.now .hbar-fill { background: var(--lav); }
+.hbar.now .hbar-temp, .hbar.now .hbar-hour { color: var(--lav); }
+
+#strip { flex: 3 1 0; min-height: 0; display: flex; align-items: center; white-space: nowrap; margin: 0 -34px; padding: 0 28px; }
+.dcard { flex: 0 0 104px; height: 178px; margin: 0 7px var(--depth) 7px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dcard .dc-day { font-size: 26px; }
+.dcard svg { margin: 4px 0; color: var(--sky); }
+.dcard .dc-high { font-size: 34px; }
+.dcard .dc-low { font-size: 26px; color: var(--dim); }
+.dcard.past { border-color: #777; box-shadow: 0 var(--depth) 0 #777; color: #aaa; }
+.dcard.today { border-color: var(--lav); box-shadow: 0 var(--depth) 0 var(--lav); }
+
+/* When the hourly graph is open the selected day shrinks to make room. */
+#day.with-hourly #advisory, #day.with-hourly #temp { height: 130px; }
+#day.with-hourly #advisory { flex-direction: row; }
+#day.with-hourly #advisory .adv-title { margin: 0 0 0 10px; }
+#day.with-hourly #temp .t-num { font-size: 100px; }
+#day.with-hourly #temp .t-unit { margin-top: 14px; }
+/* With both open, the advice takes the place of the conditions row. */
+#day.with-hourly.with-advice #conditions { display: none; }
+
+/* ---------- severe weather ---------- */
+
+#alert-panel { margin-top: 12px; padding: 12px 18px; border: 4px solid var(--red); border-radius: 16px; }
+#alert-panel .al-event { font-size: 40px; color: var(--red); }
+#alert-panel .al-instruction { font-size: 32px; margin-top: 4px; }
+#day.alert { border-color: var(--red); }
+
+#alert-full {
+  position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: var(--bg);
+  border: 14px solid var(--red);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 60px; z-index: 30;
+}
+#alert-full[hidden], #alert-panel[hidden], #advice[hidden], #hourly[hidden], #note[hidden], #drawer[hidden] { display: none; }
+#alert-full-event { font-size: 110px; color: var(--red); line-height: 1.05; }
+#alert-full-instruction { font-size: 54px; margin-top: 36px; }
+#alert-full-ends { font-size: 36px; margin-top: 30px; color: var(--dim); }
+
+/* ---------- decorations, notes, settings ---------- */
+
+#decor { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; z-index: 1; }
+#decor svg { position: absolute; opacity: 0.75; }
+#left, #right { position: relative; z-index: 2; }
+
+#note { position: absolute; left: 36px; bottom: 10px; font-size: 24px; color: var(--dim); z-index: 5; background: var(--bg); padding: 2px 10px; border-radius: 8px; }
+
+#edge { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; z-index: 20; }
+#drawer {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 25;
+  background: var(--bg); border-top: 4px solid var(--ink); border-radius: 26px 26px 0 0;
+  padding: 22px 40px 30px 40px;
+}
+#drawer-title { font-size: 40px; margin-bottom: 14px; }
+.set-row { display: flex; align-items: center; margin-bottom: 14px; }
+.set-label { flex: 0 0 330px; font-size: 32px; }
+.set-row .btn { min-width: 120px; height: 62px; padding: 0 20px; margin-right: 14px; font-size: 30px; }
+.set-value { font-size: 34px; min-width: 150px; text-align: center; margin-right: 14px; }
+#drawer-info { font-size: 24px; color: var(--dim); margin-top: 6px; }
+
+.loading #day-main, .loading #conditions { visibility: hidden; }

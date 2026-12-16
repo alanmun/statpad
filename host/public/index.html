@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>statpad</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="root" class="boil-0 loading">
+
+  <section id="left">
+    <div id="clock">
+      <span id="time">--:--</span><span id="ampm"></span>
+      <span id="sky"></span>
+    </div>
+    <div id="date">&nbsp;</div>
+    <div id="agenda" class="scroll-y"></div>
+  </section>
+
+  <div id="sep"></div>
+
+  <section id="right">
+    <div id="day">
+      <div id="day-head">
+        <span id="day-title">&nbsp;</span>
+        <span id="place"></span>
+      </div>
+      <div id="alert-panel" hidden></div>
+      <div id="day-main">
+        <button id="advisory" class="btn" type="button"></button>
+        <button id="temp" class="btn" type="button"></button>
+      </div>
+      <div id="advice" hidden></div>
+      <div id="conditions"></div>
+      <div id="hourly" hidden></div>
+    </div>
+    <div id="strip" class="scroll-x"></div>
+  </section>
+
+  <div id="decor"></div>
+  <div id="note" hidden></div>
+
+  <div id="alert-full" hidden>
+    <div id="alert-full-event"></div>
+    <div id="alert-full-instruction"></div>
+    <div id="alert-full-ends"></div>
+  </div>
+
+  <div id="edge"></div>
+  <div id="drawer" hidden>
+    <div id="drawer-title">Settings</div>
+    <div id="drawer-rows"></div>
+    <div id="drawer-info"></div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

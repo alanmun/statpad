@@ -1,0 +1,100 @@
+// Development aid, loaded only when the page is opened with #selftest.
+// It measures the layout and writes the findings into the page as text, so a
+// headless browser can check the page without anyone looking at it.
+(function () {
+  'use strict';
+  var errors = [];
+  window.addEventListener('error', function (e) { errors.push(String(e.message)); });
+
+  function rect(el) {
+    var r = el.getBoundingClientRect();
+    return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) };
+  }
+  function overlaps(a, b) { return a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b; }
+  function inside(a, b) { return a.l >= b.l - 1 && a.r <= b.r + 1 && a.t >= b.t - 1 && a.b <= b.b + 1; }
+
+  function measure(label) {
+    var $ = function (id) { return document.getElementById(id); };
+    var out = { label: label, problems: [], errors: errors.slice() };
+    var view = { l: 0, t: 0, r: window.innerWidth, b: window.innerHeight };
+    out.view = view.r + 'x' + view.b;
+    var left = rect($('left'));
+    var right = rect($('right'));
+    var ids = ['time', 'ampm', 'date', 'agenda', 'day-title', 'place', 'advisory', 'temp', 'conditions', 'strip'].filter(function (id) { return $(id).offsetHeight > 0; });
+    out.rects = {};
+    ids.forEach(function (id) {
+      var el = $(id);
+      var r = rect(el);
+      out.rects[id] = [r.l, r.t, r.r, r.b].join(',');
+      if (!inside(r, view)) out.problems.push(id + ' leaves the screen');
+      var home = el.closest('#left') ? left : right;
+      if (id !== 'strip' && !inside(r, home)) out.problems.push(id + ' leaves its panel');
+    });
+    if (overlaps(rect($('ampm')), rect($('sky')))) out.problems.push('clock overlaps the sun/moon icon');
+    if (overlaps(rect($('date')), rect($('agenda')))) out.problems.push('date overlaps the agenda');
+    if ($('conditions').offsetHeight && overlaps(rect($('conditions')), rect($('strip')))) out.problems.push('conditions overlap the day strip');
+    if (!$('hourly').hidden && overlaps(rect($('hourly')), rect($('strip')))) out.problems.push('hourly graph overlaps the day strip');
+    if (!$('hourly').hidden && rect($('hourly')).b - rect($('hourly')).t < 120) out.problems.push('hourly graph is squeezed to ' + (rect($('hourly')).b - rect($('hourly')).t) + 'px');
+    var t = $('temp');
+    if (t.scrollWidth > t.clientWidth + 1) out.problems.push('temperature overflows its button');
+    [].forEach.call(document.querySelectorAll('.ev'), function (ev, i) {
+      if (ev.scrollWidth > ev.clientWidth + 1) out.problems.push('event ' + i + ' overflows');
+    });
+    out.counts = {
+      events: document.querySelectorAll('.ev').length,
+      urgent: document.querySelectorAll('.ev.urgent').length,
+      next: document.querySelectorAll('.ev.next').length,
+      dayCards: document.querySelectorAll('.dcard').length,
+      visibleCards: [].filter.call(document.querySelectorAll('.dcard'), function (c) { return inside(rect(c), rect($('strip'))); }).length,
+      hourBars: document.querySelectorAll('.hbar').length,
+      icons: document.querySelectorAll('svg.ic').length,
+      decor: document.querySelectorAll('#decor svg').length,
+    };
+    out.text = {
+      time: $('time').textContent + ' ' + $('ampm').textContent,
+      date: $('date').textContent,
+      title: $('day-title').textContent,
+      temp: $('temp').textContent,
+      advisory: $('advisory').textContent,
+      note: $('note').hidden ? '' : $('note').textContent,
+      decor: document.getElementById('root').getAttribute('data-decor'),
+      font: getComputedStyle($('time')).fontFamily.split(',')[0],
+      fontsLoaded: document.fonts ? [].map.call(document.fonts, function (f) { return f.family + ':' + f.status; }).join(' ') : 'n/a',
+    };
+    return out;
+  }
+
+  function run() {
+    var results = [measure('at rest')];
+    document.getElementById('temp').click();
+    results.push(measure('hourly open'));
+    document.getElementById('advisory').click();
+    results.push(measure('hourly and advice open'));
+    document.getElementById('temp').click();
+    document.getElementById('advisory').click();
+    var card = document.querySelectorAll('.dcard:not(.past)')[2];
+    if (card) { card.click(); results.push(measure('another day selected')); }
+    var past = document.querySelector('.dcard.past');
+    if (past) { past.click(); results.push(measure('past day selected')); }
+    window.statpad.openDrawer(true);
+    var d = document.getElementById('drawer').getBoundingClientRect();
+    results.push({ label: 'drawer', height: Math.round(d.height), rows: document.querySelectorAll('.set-row').length });
+    var pre = document.createElement('pre');
+    pre.id = 'selftest';
+    pre.textContent = JSON.stringify(results);
+    document.body.appendChild(pre);
+  }
+
+  var tries = 0;
+  (function wait() {
+    tries += 1;
+    if (window.statpad && window.statpad.state.data && window.statpad.state.data.weather) return setTimeout(run, 600);
+    if (tries > 40) {
+      var pre = document.createElement('pre');
+      pre.id = 'selftest';
+      pre.textContent = JSON.stringify([{ label: 'no data', errors: errors }]);
+      return document.body.appendChild(pre);
+    }
+    setTimeout(wait, 250);
+  })();
+})();

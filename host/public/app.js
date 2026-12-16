@@ -1,0 +1,629 @@
+// statpad dashboard page. Draws everything from one document, /api/dashboard,
+// served by the same host. It never contacts any other server.
+//
+// Written for Chrome 66 (the oldest WebView it has to run on): no optional
+// chaining, no nullish operator, no newer array helpers.
+
+(function () {
+  'use strict';
+
+  // Ideas from the handoff doc that Alan has not confirmed yet. Each one can be
+  // switched off here without touching anything else.
+  var PROPOSED = {
+    countdown: true,       // "(26m)" on an event that starts soon
+    pastDayStats: true,    // a past day shows high, low and precipitation
+    sunMoon: true,         // sun or moon beside the clock
+    hideTodayHeading: false, // spec v1.0 keeps a date heading for every day
+    fastBoilWhenCritical: true,
+  };
+
+  var POLL_MS = 60000;
+  var URGENT_MS = 30 * 60000;
+  var RETURN_TO_TODAY_MS = 5 * 60000;
+  var BOIL_CHOICES = [['Off', 0], ['Slow', 650], ['Normal', 400]];
+
+  var icon = window.StatpadIcons.icon;
+  var kiosk = window.StatpadKiosk || null;
+  var $ = function (id) { return document.getElementById(id); };
+  var root = $('root');
+
+  var state = {
+    data: null,
+    selected: null,      // day key, or null for today
+    showHourly: false,
+    showAdvice: false,
+    failures: 0,
+    lastTouch: 0,
+    boilMs: 400,
+    decorSet: '',
+    stripDay: '',
+  };
+
+  try {
+    var saved = JSON.parse(localStorage.getItem('statpad.settings') || '{}');
+    if (typeof saved.boilMs === 'number') state.boilMs = saved.boilMs;
+    var cached = localStorage.getItem('statpad.data');
+    if (cached) state.data = JSON.parse(cached);
+  } catch (e) { /* a broken cache is simply ignored */ }
+
+  function esc(text) {
+    return String(text).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  // Only touches the page when the markup really changed, so scroll positions
+  // survive the once-a-minute redraw.
+  function setHtml(el, html) {
+    if (el.__html !== html) {
+      el.innerHTML = html;
+      el.__html = html;
+    }
+  }
+
+  // ---------- clock ----------
+
+  var timeFormat = null;
+  var dateFormat = null;
+  var formatZone = '';
+
+  function formats() {
+    var tz = state.data && state.data.tz ? state.data.tz : undefined;
+    if (!timeFormat || formatZone !== tz) {
+      try {
+        timeFormat = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', hour12: true });
+        dateFormat = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'long', month: 'long', day: 'numeric' });
+      } catch (e) {
+        timeFormat = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+        dateFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+      }
+      formatZone = tz;
+    }
+  }
+
+  var lastClock = '';
+  function renderClock() {
+    formats();
+    var now = new Date();
+    var parts = timeFormat.formatToParts(now);
+    var hm = '';
+    var ampm = '';
+    for (var i = 0; i < parts.length; i += 1) {
+      if (parts[i].type === 'hour' || parts[i].type === 'minute') hm += parts[i].value;
+      else if (parts[i].type === 'literal' && parts[i].value.indexOf(':') !== -1) hm += ':';
+      else if (parts[i].type === 'dayPeriod' || parts[i].type === 'dayperiod') ampm = parts[i].value;
+    }
+    if (hm !== lastClock) {
+      lastClock = hm;
+      $('time').textContent = hm;
+      $('ampm').textContent = ampm;
+      $('date').textContent = dateFormat.format(now);
+      // The minute changed: event countdowns and "next" markers move too.
+      renderAgenda();
+    }
+  }
+
+  // ---------- agenda ----------
+
+  function renderAgenda() {
+    var data = state.data;
+    if (!data) return;
+    var now = Date.now();
+    var next = null;
+    var d;
+    var e;
+    for (d = 0; d < data.agenda.length && !next; d += 1) {
+      for (e = 0; e < data.agenda[d].events.length; e += 1) {
+        var cand = data.agenda[d].events[e];
+        if (!cand.allDay && cand.startMs > now) { next = cand; break; }
+      }
+    }
+
+    var html = '';
+    var urgent = false;
+    for (d = 0; d < data.agenda.length; d += 1) {
+      var day = data.agenda[d];
+      if (!(PROPOSED.hideTodayHeading && day.isToday)) {
+        var two = day.dayNum < 10 ? '0' + day.dayNum : String(day.dayNum);
+        html += '<div class="ag-day">' + two + ' ' + esc(day.weekday) + '</div>';
+      }
+      for (e = 0; e < day.events.length; e += 1) {
+        var ev = day.events[e];
+        var cls = 'ev';
+        var count = '';
+        if (!ev.allDay) {
+          var until = ev.startMs - now;
+          if (ev.endMs <= now) cls += ' past';
+          else if (until > 0 && until <= URGENT_MS) {
+            cls += ' urgent';
+            urgent = true;
+            if (PROPOSED.countdown) count = '<span class="ev-count">(' + Math.max(1, Math.round(until / 60000)) + 'm)</span>';
+          } else if (ev === next) cls += ' next';
+        }
+        html += '<div class="' + cls + '"><span class="ev-time">' + esc(ev.timeLabel) + '</span><span class="ev-title">' +
+          esc(ev.title) + '</span>' + count + '</div>';
+      }
+    }
+    if (!html) {
+      html = '<div class="empty">' + (data.status.calendar.ok ? 'Nothing coming up.' : 'Calendar unavailable.') + '</div>';
+    }
+    setHtml($('agenda'), html);
+    state.urgentEvent = urgent;
+    applyBoil();
+  }
+
+  // ---------- weather ----------
+
+  function findDay(key) {
+    var days = state.data.weather.days;
+    for (var i = 0; i < days.length; i += 1) if (days[i].key === key) return days[i];
+    return null;
+  }
+
+  function skyKind(kind, isDay) {
+    return kind === 'clear' && !isDay ? 'moon' : kind;
+  }
+
+  function cond(iconName, label, value) {
+    return '<div class="cond">' + icon(iconName, 46) + '<div><div class="cond-label">' + label +
+      '</div><div class="cond-value">' + value + '</div></div></div>';
+  }
+
+  function hourlyFor(day, w) {
+    var out = [];
+    var i;
+    if (day.isToday) {
+      var at = -1;
+      for (i = 0; i < w.hours.length; i += 1) if (w.hours[i].key === w.nowHourKey) { at = i; break; }
+      if (at === -1) return out;
+      // Two past hours, the current hour, eight upcoming.
+      for (i = Math.max(0, at - 2); i <= at + 8 && i < w.hours.length; i += 1) {
+        out.push({ h: w.hours[i], cls: i < at ? 'past' : i === at ? 'now' : '' });
+      }
+    } else {
+      for (i = 0; i < w.hours.length; i += 1) {
+        if (w.hours[i].day === day.key && w.hours[i].hour >= 8 && w.hours[i].hour <= 18) {
+          out.push({ h: w.hours[i], cls: day.isPast ? 'past' : '' });
+        }
+      }
+    }
+    return out;
+  }
+
+  function renderHourly(day, w) {
+    var bars = hourlyFor(day, w);
+    if (!bars.length) return '';
+    var lo = Infinity;
+    var hi = -Infinity;
+    bars.forEach(function (b) { lo = Math.min(lo, b.h.temp); hi = Math.max(hi, b.h.temp); });
+    // Bars never start from zero height and the scale spans at least 20
+    // degrees, so a ten degree drop reads as a modest change, not a halving.
+    var span = Math.max(20, hi - lo);
+    var base = hi - span;
+    var html = '';
+    bars.forEach(function (b) {
+      var pct = Math.round(22 + 48 * ((b.h.temp - base) / span));
+      html += '<div class="hbar ' + b.cls + '"><div class="hbar-temp">' + b.h.temp + '°</div>' +
+        '<div class="hbar-fill" style="height:' + pct + '%"></div>' +
+        '<div class="hbar-hour">' + b.h.label.replace(' ', '') + '</div></div>';
+    });
+    return html;
+  }
+
+  function renderWeather() {
+    var data = state.data;
+    if (!data || !data.weather) {
+      if (data) {
+        setHtml($('day-title'), 'Weather');
+        setHtml($('conditions'), '<div class="empty">Weather unavailable. Retrying.</div>');
+        root.classList.remove('loading');
+        $('day-main').style.visibility = 'hidden';
+      }
+      return;
+    }
+    $('day-main').style.visibility = '';
+    var w = data.weather;
+    var day = findDay(state.selected || w.todayKey) || findDay(w.todayKey) || w.days[0];
+    var isToday = day.isToday;
+    var u = w.units;
+
+    setHtml($('day-title'), isToday ? 'Today' : esc(day.weekday) + ' ' + day.dayNum);
+    setHtml($('place'), esc(data.place) + (data.placeholders.indexOf('location') !== -1 ? ' (placeholder)' : ''));
+
+    var adv = day.advisory;
+    $('advisory').className = 'btn' + (state.showAdvice ? ' on' : '');
+    setHtml($('advisory'), '<span class="adv-icon">' + icon(adv.kind, state.showHourly ? 70 : 104) +
+      '</span><span class="adv-title">' + esc(adv.title) + '</span>');
+    $('advice').hidden = !state.showAdvice;
+    setHtml($('advice'), esc(adv.detail));
+
+    var big = isToday ? w.current.temp : day.high;
+    var kind = isToday ? skyKind(w.current.kind, w.current.isDay) : day.kind;
+    var range = isToday ? 'H ' + day.high + '°<br>L ' + day.low + '°' : 'L ' + day.low + '°';
+    $('temp').className = 'btn' + (state.showHourly ? ' on' : '');
+    setHtml($('temp'), '<span class="t-icon">' + icon(kind, state.showHourly ? 80 : 120) + '</span><span class="t-num">' + big +
+      '</span><span class="t-unit">' + u.temp + '</span><span class="t-range">' + range + '</span>');
+
+    var conditions;
+    if (day.isPast && PROPOSED.pastDayStats) {
+      conditions = cond('thermo', 'High', day.high + '°') + cond('thermo', 'Low', day.low + '°') +
+        cond('drop', 'Precip', (Math.round(day.precip * 100) / 100) + ' ' + u.precip);
+    } else if (isToday) {
+      conditions = cond('drop', 'Humidity', w.current.humidity + '%') + cond('thermo', 'Feels like', w.current.feels + '°') +
+        cond('wind', 'Wind', w.current.wind + ' ' + u.wind);
+    } else {
+      conditions = cond('drop', 'Humidity', day.humidity + '%') + cond('thermo', 'Feels like', day.feelsHigh + '°') +
+        cond('wind', 'Wind', day.wind + ' ' + u.wind);
+    }
+    setHtml($('conditions'), conditions);
+
+    $('day').classList.toggle('with-hourly', state.showHourly);
+    $('day').classList.toggle('with-advice', state.showAdvice);
+    $('hourly').hidden = !state.showHourly;
+    setHtml($('hourly'), state.showHourly ? renderHourly(day, w) : '');
+
+    // The expanded day never also appears in the strip.
+    var strip = '';
+    w.days.forEach(function (d) {
+      if (d.key === day.key) return;
+      strip += '<button type="button" class="btn dcard' + (d.isPast ? ' past' : '') + (d.isToday ? ' today' : '') +
+        '" data-day="' + d.key + '"><span class="dc-day">' + (d.isToday ? 'Today' : esc(d.weekday.slice(0, 3)) + ' ' + d.dayNum) +
+        '</span>' + icon(d.kind, 52) + '<span class="dc-high">' + d.high + '°</span><span class="dc-low">' + d.low + '°</span></button>';
+    });
+    setHtml($('strip'), strip);
+    // At rest the strip starts at today or tomorrow. Past days sit off to the
+    // left and appear when it is dragged.
+    if (state.stripDay !== w.todayKey + '|' + day.key) {
+      state.stripDay = w.todayKey + '|' + day.key;
+      var first = $('strip').querySelector('.dcard:not(.past)');
+      if (first) $('strip').scrollLeft = first.offsetLeft - 35;
+    }
+
+    if (PROPOSED.sunMoon) {
+      $('sky').className = w.current.isDay ? '' : 'night';
+      setHtml($('sky'), icon(w.current.isDay ? 'clear' : 'moon', 56));
+    }
+    root.classList.remove('loading');
+    renderDecor(w);
+  }
+
+  // ---------- severe weather ----------
+
+  function endsLabel(alert) {
+    if (!alert.ends) return '';
+    formats();
+    return 'Until ' + timeFormat.format(new Date(alert.ends));
+  }
+
+  function renderAlerts() {
+    var alerts = state.data ? state.data.alerts : [];
+    var shelter = null;
+    var warning = null;
+    alerts.forEach(function (a) {
+      if (a.tier === 'shelter' && !shelter) shelter = a;
+      if (a.tier === 'warning' && !warning) warning = a;
+    });
+    $('alert-full').hidden = !shelter;
+    if (shelter) {
+      $('alert-full-event').textContent = shelter.event;
+      $('alert-full-instruction').textContent = shelter.instruction;
+      $('alert-full-ends').textContent = endsLabel(shelter);
+    }
+    $('alert-panel').hidden = !warning;
+    $('day').classList.toggle('alert', Boolean(warning));
+    if (warning) {
+      setHtml($('alert-panel'), '<div class="al-event">' + esc(warning.event) + ' ' + esc(endsLabel(warning).toLowerCase()) +
+        '</div><div class="al-instruction">' + esc(warning.instruction) + '</div>');
+    }
+    state.severe = Boolean(shelter || warning);
+    applyBoil();
+  }
+
+  // ---------- decorations ----------
+
+  // Priority: falling precipitation, then wind, then a clear night sky, then the
+  // season. The season is judged by temperature as well as month.
+  function decorSetFor(w) {
+    var c = w.current;
+    var f = w.units.temp === '°F';
+    var cold = c.temp <= (f ? 40 : 4);
+    if (c.kind === 'snow') return 'snow';
+    if (c.kind === 'rain' || c.kind === 'drizzle' || c.kind === 'storm') return 'rain';
+    if (c.wind >= (f ? 20 : 32)) return cold ? 'wind-cold' : 'wind';
+    if (c.kind === 'clear' && !c.isDay) return 'night';
+    return cold ? 'cold' : 'mild';
+  }
+
+  var DECOR = {
+    snow: [['flake', 'sky'], ['flake', 'ink'], ['flake', 'sky'], ['frost', 'ink']],
+    rain: [['drop', 'sky'], ['drop', 'sky'], ['drop', 'mint'], ['drop', 'sky']],
+    wind: [['leaf', 'mint'], ['leaf', 'sun'], ['wind', 'ink'], ['leaf', 'mint']],
+    'wind-cold': [['twig', 'ink'], ['wind', 'sky'], ['twig', 'ink'], ['wind', 'sky']],
+    night: [['star', 'sun'], ['star', 'ink'], ['moon', 'sky'], ['star', 'sun']],
+    cold: [['frost', 'sky'], ['pine', 'mint'], ['icicle', 'sky'], ['breath', 'ink']],
+    mild: [['sprout', 'mint'], ['star', 'pink'], ['leaf', 'mint'], ['sprout', 'mint']],
+  };
+  // Corner spots that stay clear of the information.
+  var SPOTS = [[12, 728, 58], [444, 736, 46], [1238, 262, 34], [466, 6, 34]];
+
+  function renderDecor(w) {
+    var set = decorSetFor(w);
+    // Decorations change only when conditions change.
+    if (set === state.decorSet) return;
+    state.decorSet = set;
+    var html = '';
+    DECOR[set].forEach(function (item, i) {
+      var spot = SPOTS[i];
+      html += '<span style="position:absolute;left:' + spot[0] + 'px;top:' + spot[1] + 'px;color:var(--' + item[1] + ')">' +
+        icon(item[0], spot[2]) + '</span>';
+    });
+    $('decor').innerHTML = html;
+    root.setAttribute('data-decor', set);
+  }
+
+  // ---------- notes: stale, offline, sample data ----------
+
+  function renderNote() {
+    var data = state.data;
+    var text = '';
+    if (!data) text = state.failures ? 'Cannot reach the dashboard host. Retrying.' : '';
+    else if (state.failures >= 3) {
+      formats();
+      text = 'Offline. Last updated ' + timeFormat.format(new Date(data.now)) + '.';
+    } else if (data.status.weather.stale || !data.status.weather.ok) text = 'Weather may be out of date.';
+    else if (!data.status.calendar.ok) text = 'Calendar may be out of date.';
+    else if (data.placeholders.indexOf('calendar') !== -1) text = 'Sample calendar';
+    $('note').hidden = !text;
+    $('note').textContent = text;
+  }
+
+  // ---------- boil ----------
+
+  var boilTimer = null;
+  var boilFrame = 0;
+  var boilRunning = -1;
+
+  function applyBoil() {
+    var ms = state.boilMs;
+    // A faster, harsher boil is a second urgency signal besides red.
+    if (ms && PROPOSED.fastBoilWhenCritical && (state.urgentEvent || state.severe)) ms = Math.round(ms / 2);
+    if (ms === boilRunning) return;
+    boilRunning = ms;
+    if (boilTimer) clearInterval(boilTimer);
+    boilTimer = null;
+    if (!ms) {
+      root.className = root.className.replace(/boil-\d/, 'boil-0');
+      return;
+    }
+    // One shared clock: every icon, decoration and line of text changes on the
+    // same tick.
+    boilTimer = setInterval(function () {
+      // Never swap drawings while a finger is down or a scroll is coasting:
+      // the swap must not compete with the scroll for frame time.
+      if (Date.now() < touch.quietUntil) return;
+      boilFrame = (boilFrame + 1) % 3;
+      root.className = root.className.replace(/boil-\d/, 'boil-' + boilFrame);
+    }, ms);
+  }
+
+  // ---------- touch smoothness ----------
+
+  // While a finger is down the boil is paused and frame times are measured.
+  // The result goes to the kiosk log, so the real tablet reports how smooth
+  // scrolling actually is. The screen refreshes 60 times a second, so a frame
+  // longer than about 25 ms is a visible stutter.
+  var touch = { quietUntil: 0, down: false, frames: 0, slow: 0, worst: 0, last: 0, raf: 0 };
+
+  function frameTick(t) {
+    if (touch.last) {
+      var dt = t - touch.last;
+      touch.frames += 1;
+      if (dt > 25) touch.slow += 1;
+      if (dt > touch.worst) touch.worst = dt;
+    }
+    touch.last = t;
+    touch.raf = Date.now() < touch.quietUntil ? requestAnimationFrame(frameTick) : 0;
+    if (!touch.raf) reportFrames();
+  }
+
+  function reportFrames() {
+    if (touch.frames >= 20 && kiosk && kiosk.perf) {
+      try { kiosk.perf('frames=' + touch.frames + ' slow=' + touch.slow + ' worst_ms=' + Math.round(touch.worst)); } catch (e) { /* ignore */ }
+    }
+    window.statpadLastPerf = { frames: touch.frames, slow: touch.slow, worst: Math.round(touch.worst) };
+    touch.frames = 0; touch.slow = 0; touch.worst = 0; touch.last = 0;
+  }
+
+  function touchActive(holdMs) {
+    touch.quietUntil = Math.max(touch.quietUntil, Date.now() + holdMs);
+    state.lastTouch = Date.now();
+    if (!touch.raf) touch.raf = requestAnimationFrame(frameTick);
+  }
+
+  document.addEventListener('touchstart', function () { touch.down = true; touchActive(60000); }, { passive: true });
+  document.addEventListener('touchmove', function () { touchActive(60000); }, { passive: true });
+  document.addEventListener('touchend', function () { touch.down = false; touch.quietUntil = Date.now() + 400; }, { passive: true });
+  document.addEventListener('touchcancel', function () { touch.down = false; touch.quietUntil = Date.now() + 400; }, { passive: true });
+  // A flick keeps scrolling after the finger lifts. Stay quiet until it stops.
+  document.addEventListener('scroll', function () { if (!touch.down) touchActive(400); }, true);
+
+  // ---------- settings drawer ----------
+
+  function saveSettings() {
+    try { localStorage.setItem('statpad.settings', JSON.stringify({ boilMs: state.boilMs })); } catch (e) { /* ignore */ }
+  }
+
+  function kioskSettings() {
+    if (!kiosk) return null;
+    try { return JSON.parse(kiosk.getSettings()); } catch (e) { return null; }
+  }
+
+  function stepper(label, key, value, unit, step) {
+    return '<div class="set-row"><span class="set-label">' + label + '</span>' +
+      '<button type="button" class="btn" data-kiosk="' + key + '" data-delta="-' + step + '">less</button>' +
+      '<span class="set-value">' + value + ' ' + unit + '</span>' +
+      '<button type="button" class="btn" data-kiosk="' + key + '" data-delta="' + step + '">more</button></div>';
+  }
+
+  function renderDrawer() {
+    var rows = '<div class="set-row"><span class="set-label">Boil animation</span>';
+    BOIL_CHOICES.forEach(function (c) {
+      rows += '<button type="button" class="btn' + (state.boilMs === c[1] ? ' on' : '') + '" data-boil="' + c[1] + '">' + c[0] + '</button>';
+    });
+    rows += '</div>';
+    var ks = kioskSettings();
+    if (ks) {
+      rows += stepper('Screen stays on for', 'holdMinutes', ks.holdMinutes, 'min', 15);
+      rows += stepper('Tap guard after wake', 'tapGuardMs', ks.tapGuardMs, 'ms', 100);
+    }
+    setHtml($('drawer-rows'), rows);
+    var info = [];
+    if (state.data && state.data.placeholders.length) info.push('Placeholders in use: ' + state.data.placeholders.join(', '));
+    if (!kiosk) info.push('Tablet settings appear here when running inside the kiosk app.');
+    setHtml($('drawer-info'), esc(info.join('  ·  ')));
+  }
+
+  function openDrawer(open) {
+    if (open) renderDrawer();
+    $('drawer').hidden = !open;
+  }
+
+  // ---------- data ----------
+
+  function renderAll() {
+    renderWeather();
+    renderAgenda();
+    renderAlerts();
+    renderNote();
+  }
+
+  function load() {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', 'api/dashboard', true);
+    xhr.timeout = 20000;
+    xhr.onload = function () {
+      if (xhr.status !== 200) return fail();
+      try {
+        state.data = JSON.parse(xhr.responseText);
+      } catch (e) { return fail(); }
+      state.failures = 0;
+      try { localStorage.setItem('statpad.data', xhr.responseText); } catch (e) { /* ignore */ }
+      renderAll();
+      if (kiosk && !state.reported) {
+        state.reported = true;
+        try { kiosk.pageReady('days=' + (state.data.weather ? state.data.weather.days.length : 0) + ' agenda=' + state.data.agenda.length); } catch (e) { /* ignore */ }
+      }
+    };
+    xhr.onerror = fail;
+    xhr.ontimeout = fail;
+    xhr.send();
+  }
+
+  function fail() {
+    state.failures += 1;
+    renderNote();
+  }
+
+  // ---------- input ----------
+
+  function closestWith(el, attr) {
+    while (el && el !== root) {
+      if (el.getAttribute && el.getAttribute(attr) !== null) return el;
+      el = el.parentNode;
+    }
+    return null;
+  }
+
+  root.addEventListener('click', function (ev) {
+    state.lastTouch = Date.now();
+    var target = ev.target;
+    var card = closestWith(target, 'data-day');
+    var boil = closestWith(target, 'data-boil');
+    var kset = closestWith(target, 'data-kiosk');
+
+    if (boil) {
+      state.boilMs = Number(boil.getAttribute('data-boil'));
+      saveSettings();
+      applyBoil();
+      renderDrawer();
+    } else if (kset && kiosk) {
+      var ks = kioskSettings();
+      var key = kset.getAttribute('data-kiosk');
+      if (ks) kiosk.setSetting(key, ks[key] + Number(kset.getAttribute('data-delta')));
+      renderDrawer();
+    } else if (card) {
+      var key2 = card.getAttribute('data-day');
+      state.selected = key2 === state.data.weather.todayKey ? null : key2;
+      state.showAdvice = false;
+      renderWeather();
+    } else if (target === $('temp') || $('temp').contains(target)) {
+      state.showHourly = !state.showHourly;
+      renderWeather();
+    } else if (target === $('advisory') || $('advisory').contains(target)) {
+      state.showAdvice = !state.showAdvice;
+      renderWeather();
+    } else if (!$('drawer').hidden && !$('drawer').contains(target)) {
+      openDrawer(false);
+    }
+  });
+
+  // Settings are hidden at rest. Swipe up from the very bottom edge to open the
+  // drawer, swipe down on it to close.
+  var drag = null;
+  function dragStart(ev, opening) {
+    var t = ev.touches ? ev.touches[0] : ev;
+    drag = { y: t.clientY, opening: opening };
+  }
+  function dragMove(ev) {
+    if (!drag) return;
+    var t = ev.touches ? ev.touches[0] : ev;
+    var dy = t.clientY - drag.y;
+    if (drag.opening && dy < -30) { openDrawer(true); drag = null; }
+    else if (!drag.opening && dy > 40) { openDrawer(false); drag = null; }
+  }
+  function dragEnd() { drag = null; }
+  $('edge').addEventListener('touchstart', function (ev) { dragStart(ev, true); }, { passive: true });
+  $('drawer').addEventListener('touchstart', function (ev) { dragStart(ev, false); }, { passive: true });
+  $('edge').addEventListener('mousedown', function (ev) { dragStart(ev, true); });
+  $('drawer').addEventListener('mousedown', function (ev) { dragStart(ev, false); });
+  document.addEventListener('touchmove', dragMove, { passive: true });
+  document.addEventListener('mousemove', dragMove);
+  document.addEventListener('touchend', dragEnd);
+  document.addEventListener('mouseup', dragEnd);
+
+  // ---------- timers ----------
+
+  setInterval(renderClock, 1000);
+  setInterval(load, POLL_MS);
+  setInterval(function () {
+    // An ambient display should drift back to today once nobody is using it.
+    if ((state.selected || state.showHourly || state.showAdvice || !$('drawer').hidden) &&
+        Date.now() - state.lastTouch > RETURN_TO_TODAY_MS) {
+      state.selected = null;
+      state.showHourly = false;
+      state.showAdvice = false;
+      openDrawer(false);
+      renderWeather();
+    }
+  }, 30000);
+
+  if (location.hash === '#selftest') {
+    var st = document.createElement('script');
+    st.src = 'selftest.js';
+    document.body.appendChild(st);
+  }
+
+  // Fetch all three boil fonts up front, so the first swaps never flash a
+  // fallback font.
+  if (document.fonts && document.fonts.load) {
+    [0, 1, 2].forEach(function (i) { document.fonts.load('30px StatpadHand' + i); });
+  }
+
+  if (state.data) renderAll();
+  renderClock();
+  applyBoil();
+  load();
+
+  // Small hook for tests and for poking at states from a browser console.
+  window.statpad = { state: state, renderAll: renderAll, openDrawer: openDrawer, PROPOSED: PROPOSED };
+})();
