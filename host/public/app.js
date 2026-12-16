@@ -204,7 +204,7 @@
     bars.forEach(function (b) {
       var pct = Math.round(22 + 48 * ((b.h.temp - base) / span));
       html += '<div class="hbar ' + b.cls + '"><div class="hbar-temp">' + b.h.temp + '°</div>' +
-        '<div class="hbar-fill" style="height:' + pct + '%"></div>' +
+        '<div class="hbar-fill" data-h="' + pct + '"></div>' +
         '<div class="hbar-hour">' + b.h.label.replace(' ', '') + '</div></div>';
     });
     return html;
@@ -261,6 +261,11 @@
     $('day').classList.toggle('with-advice', state.showAdvice);
     $('hourly').hidden = !state.showHourly;
     setHtml($('hourly'), state.showHourly ? renderHourly(day, w) : '');
+    // Sizes are set from script, not written into the markup: the page's
+    // security policy refuses inline styles.
+    [].forEach.call($('hourly').querySelectorAll('.hbar-fill'), function (bar) {
+      bar.style.height = bar.getAttribute('data-h') + '%';
+    });
 
     // The expanded day never also appears in the strip.
     var strip = '';
@@ -351,13 +356,18 @@
     // Decorations change only when conditions change.
     if (set === state.decorSet) return;
     state.decorSet = set;
-    var html = '';
+    var holder = $('decor');
+    holder.innerHTML = '';
     DECOR[set].forEach(function (item, i) {
       var spot = SPOTS[i];
-      html += '<span style="position:absolute;left:' + spot[0] + 'px;top:' + spot[1] + 'px;color:var(--' + item[1] + ')">' +
-        icon(item[0], spot[2]) + '</span>';
+      var el = document.createElement('span');
+      el.className = 'decor-item';
+      el.style.left = spot[0] + 'px';
+      el.style.top = spot[1] + 'px';
+      el.style.color = 'var(--' + item[1] + ')';
+      el.innerHTML = icon(item[0], spot[2]);
+      holder.appendChild(el);
     });
-    $('decor').innerHTML = html;
     root.setAttribute('data-decor', set);
   }
 
@@ -485,6 +495,9 @@
 
   function openDrawer(open) {
     if (open) renderDrawer();
+    if ($('drawer').hidden === open && kiosk && kiosk.note) {
+      try { kiosk.note(open ? 'settings drawer opened' : 'settings drawer closed'); } catch (e) { /* ignore */ }
+    }
     $('drawer').hidden = !open;
   }
 
@@ -511,7 +524,7 @@
       renderAll();
       if (kiosk && !state.reported) {
         state.reported = true;
-        try { kiosk.pageReady('days=' + (state.data.weather ? state.data.weather.days.length : 0) + ' agenda=' + state.data.agenda.length); } catch (e) { /* ignore */ }
+        try { kiosk.pageReady('view=' + window.innerWidth + 'x' + window.innerHeight + ' days=' + (state.data.weather ? state.data.weather.days.length : 0) + ' agenda=' + state.data.agenda.length); } catch (e) { /* ignore */ }
       }
     };
     xhr.onerror = fail;

@@ -1,0 +1,20 @@
+# Settings for the root script. provision.sh writes the real statpad.conf on
+# the tablet from this file plus the host address you give it.
+
+# The dashboard host. The only machine the tablet may talk to.
+HOST_IP=10.0.2.2
+HOST_PORT=8787
+
+# One time server, by address so no name lookups are needed.
+# PLACEHOLDER: Cloudflare's public time service. A time server on the home
+# network would be tighter still.
+NTP_IP=162.159.200.1
+
+# Top processor speed while the screen is off, in kHz. Not the lowest step, or
+# camera processing may lag. The cap is lifted while the screen is on so touch
+# stays smooth. PLACEHOLDER until tested on the real tablet.
+CPU_CAP_KHZ=800000
+
+# PROPOSED, not yet confirmed by Alan: full reboot once a week, at 4 am, only
+# while the screen is off. 1 is on, 0 is off.
+WEEKLY_REBOOT=1

@@ -5,6 +5,8 @@
   'use strict';
   var errors = [];
   window.addEventListener('error', function (e) { errors.push(String(e.message)); });
+  // An inline style or a third-party request refused by the security policy.
+  document.addEventListener('securitypolicyviolation', function (e) { errors.push('policy refused ' + e.violatedDirective + ' ' + (e.blockedURI || '')); });
 
   function rect(el) {
     var r = el.getBoundingClientRect();

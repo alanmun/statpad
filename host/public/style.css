@@ -196,7 +196,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 /* ---------- decorations, notes, settings ---------- */
 
 #decor { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; z-index: 1; }
-#decor svg { position: absolute; opacity: 0.75; }
+#decor .decor-item { position: absolute; opacity: 0.75; }
 #left, #right { position: relative; z-index: 2; }
 
 #note { position: absolute; left: 36px; bottom: 10px; font-size: 24px; color: var(--dim); z-index: 5; background: var(--bg); padding: 2px 10px; border-radius: 8px; }

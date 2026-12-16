@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The dashboard host is a machine on the home network, reached over plain
+     http. The firewall, not this file, limits which machine that can be. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
