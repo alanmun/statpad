@@ -506,17 +506,20 @@
 
     var adv = day.advisory;
     $('advisory').className = 'btn' + (state.showAdvice ? ' on' : '');
-    setHtml($('advisory'), '<span class="adv-icon">' + icon(adv.kind, state.showHourly ? 70 : 104) +
+    // Three sizes. At rest the two boxes fill the space, to be read from
+    // across the room. They step down when the advice or the hours open.
+    var roomy = !state.showHourly && !state.showAdvice;
+    setHtml($('advisory'), '<span class="adv-icon">' + icon(adv.kind, state.showHourly ? 70 : roomy ? 150 : 104) +
       '</span><span class="adv-title">' + esc(adv.title) + '</span>');
     $('advice').hidden = !state.showAdvice;
     setHtml($('advice'), esc(adv.detail));
 
     var big = isToday ? w.current.temp : day.high;
     var kind = isToday ? skyKind(w.current.kind, w.current.isDay) : day.kind;
-    var range = isToday ? 'H ' + day.high + '°<br>L ' + day.low + '°' : 'L ' + day.low + '°';
+    var range = (isToday ? '<span>H ' + day.high + '°</span>' : '') + '<span>L ' + day.low + '°</span>';
     $('temp').className = 'btn' + (state.showHourly ? ' on' : '');
-    setHtml($('temp'), '<span class="t-icon">' + icon(kind, state.showHourly ? 80 : 120) + '</span><span class="t-num">' + big +
-      '</span><span class="t-unit">' + u.temp + '</span><span class="t-range">' + range + '</span>');
+    setHtml($('temp'), '<span class="t-icon">' + icon(kind, state.showHourly ? 80 : roomy ? 92 : 120) + '</span><span class="t-fig"><span class="t-num">' + big +
+      '</span><span class="t-unit">' + u.temp + '</span></span><span class="t-range">' + range + '</span>');
 
     var conditions;
     // Every day shows the same three conditions. The high and low already sit
@@ -530,6 +533,7 @@
     }
     setHtml($('conditions'), conditions);
 
+    $('day').classList.toggle('roomy', roomy);
     $('day').classList.toggle('with-hourly', state.showHourly);
     $('day').classList.toggle('with-advice', state.showAdvice);
     $('hourly').hidden = !state.showHourly;

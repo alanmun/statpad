@@ -37,6 +37,13 @@
     if ($('conditions').offsetHeight && overlaps(rect($('conditions')), rect($('strip')))) out.problems.push('conditions overlap the day strip');
     if (!$('hourly').hidden && overlaps(rect($('hourly')), rect($('strip')))) out.problems.push('hourly graph overlaps the day strip');
     if (!$('hourly').hidden && rect($('hourly')).b - rect($('hourly')).t < 120) out.problems.push('hourly graph is squeezed to ' + (rect($('hourly')).b - rect($('hourly')).t) + 'px');
+    if ($('day').classList.contains('roomy')) {
+      var free = rect($('strip')).t - rect($('conditions')).b;
+      if (free > 60) out.problems.push('at rest ' + free + 'px sits empty under the conditions');
+      if ($('temp').scrollHeight > $('temp').clientHeight + 2) out.problems.push('temperature content is taller than its button');
+      var num = document.querySelector('#temp .t-num').getBoundingClientRect();
+      out.tempDigits = Math.round(num.height) + 'px tall, ' + Math.round(num.width) + ' wide in ' + $('temp').clientWidth;
+    }
     var t = $('temp');
     if (t.scrollWidth > t.clientWidth + 1) out.problems.push('temperature overflows its button');
     [].forEach.call(document.querySelectorAll('.ev'), function (ev, i) {
