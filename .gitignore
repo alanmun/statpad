@@ -1,0 +1,32 @@
+# Secrets. The calendar .ics link lives in an environment variable on the host and never goes in git.
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+
+# Android
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+.idea/
+*.iml
+captures/
+
+# Node
+node_modules/
+dist/
+
+# ROM and recovery images are downloaded, not committed
+*.zip
+*.img
+*.tar
+*.tar.md5
+
+# Logs pulled off the tablet
+logs/
+*.log
+
+.DS_Store
