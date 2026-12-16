@@ -106,13 +106,21 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .ev.urgent .ev-time, .ev.urgent .ev-count { color: var(--red); }
 .ev.urgent .ev-title { color: var(--ink); }
 .ev.past .ev-time, .ev.past .ev-title { color: #555; }
+.ev.sel { border-color: var(--ink); }
+.ev.sel .ev-time, .ev.sel .ev-title { color: var(--ink); }
+/* Covers the whole weather side while an event is open. */
+#event-pane { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 3; background: var(--bg); padding: 34px 40px; overflow: hidden; }
+#event-pane .ep-when { font-size: 38px; color: var(--lav); }
+#event-pane .ep-title { font-size: 76px; line-height: 1.08; margin: 14px 0 30px 0; }
+#event-pane .ep-label { font-size: 30px; color: var(--dim); margin-top: 22px; }
+#event-pane .ep-text { font-size: 38px; line-height: 1.2; }
 .empty { font-size: 38px; color: var(--dim); margin-top: 10px; }
 
 #sep { width: 3px; margin: 34px 0; background: var(--ink); border-radius: 2px; opacity: 0.9; }
 
 /* ---------- right: weather ---------- */
 
-#right { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 26px 34px 0 34px; }
+#right { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 26px 34px 0 34px; }
 #day { flex: 7 1 0; min-height: 0; display: flex; flex-direction: column; border: 4px solid transparent; border-radius: 22px; margin: -4px -10px 0 -10px; padding: 0 10px; }
 #day-head { display: flex; align-items: baseline; justify-content: space-between; }
 #day-title { font-size: 52px; }

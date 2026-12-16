@@ -21,6 +21,7 @@ function describe(event, start, end, tz) {
   let startMs = null;
   let endMs = null;
   let timeLabel = 'All day';
+  let endLabel = '';
 
   if (allDay) {
     // All-day events are calendar dates, not instants. Do not shift them by zone.
@@ -34,6 +35,7 @@ function describe(event, start, end, tz) {
     endMs = endDate.getTime();
     startKey = dayKey(startDate, tz);
     timeLabel = clockLabel(startDate, tz);
+    if (endMs > startMs) endLabel = clockLabel(endDate, tz);
   }
 
   return {
@@ -44,7 +46,17 @@ function describe(event, start, end, tz) {
     startMs,
     endMs,
     timeLabel,
+    endLabel,
+    uid: String(event.uid || ''),
+    // Shown when an event is tapped. Notes from Google can carry markup.
+    where: plain(event.location, 160),
+    notes: plain(event.description, 400),
   };
+}
+
+function plain(text, max) {
+  const flat = String(text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat;
 }
 
 // Parses calendar text and returns the events from today through the next two
@@ -134,8 +146,12 @@ export function parseCalendar(text, config, now = new Date()) {
       title: e.title,
       allDay: e.allDay,
       timeLabel: e.timeLabel,
+      endLabel: e.endLabel,
       startMs: e.startMs,
       endMs: e.endMs,
+      id: `${e.uid}|${e.dayKey}|${e.startMs ?? ''}`,
+      where: e.where,
+      notes: e.notes,
     });
   }
   return days;

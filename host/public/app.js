@@ -143,7 +143,8 @@
             if (PROPOSED.countdown) count = '<span class="ev-count">(' + Math.max(1, Math.round(until / 60000)) + 'm)</span>';
           } else if (ev === next) cls += ' next';
         }
-        html += '<div class="' + cls + '"><span class="ev-time">' + esc(ev.timeLabel) + '</span><span class="ev-title">' +
+        if (ev.id === state.eventId) cls += ' sel';
+        html += '<div class="' + cls + '" data-ev="' + esc(ev.id) + '"><span class="ev-time">' + esc(ev.timeLabel) + '</span><span class="ev-title">' +
           esc(ev.title) + '</span>' + count + '</div>';
       }
     }
@@ -154,6 +155,44 @@
     setHtml($('agenda'), html);
     state.urgentEvent = urgent;
     applyBoil();
+  }
+
+  // ---------- one event, opened over the weather side ----------
+
+  function findEvent(id) {
+    var days = state.data ? state.data.agenda : [];
+    for (var d = 0; d < days.length; d += 1) {
+      for (var e = 0; e < days[d].events.length; e += 1) {
+        if (days[d].events[e].id === id) return { day: days[d], ev: days[d].events[e] };
+      }
+    }
+    return null;
+  }
+
+  function renderEvent() {
+    var pane = $('event-pane');
+    var found = state.eventId ? findEvent(state.eventId) : null;
+    if (!found) {
+      // Also covers an event that vanished from the calendar while open.
+      state.eventId = '';
+      pane.hidden = true;
+      return;
+    }
+    var ev = found.ev;
+    var day = found.day;
+    var when = (day.isToday ? 'Today' : day.weekday + ' ' + day.dayNum) + ', ' +
+      (ev.allDay ? 'all day' : ev.timeLabel + (ev.endLabel ? ' to ' + ev.endLabel : ''));
+    var html = '<div class="ep-when">' + esc(when) + '</div><div class="ep-title">' + esc(ev.title) + '</div>';
+    if (ev.where) html += '<div class="ep-label">Where</div><div class="ep-text">' + esc(ev.where) + '</div>';
+    if (ev.notes) html += '<div class="ep-label">Notes</div><div class="ep-text">' + esc(ev.notes) + '</div>';
+    setHtml(pane, html);
+    pane.hidden = false;
+  }
+
+  function openEvent(id) {
+    state.eventId = id || '';
+    renderEvent();
+    renderAgenda();
   }
 
   // ---------- weather ----------
@@ -746,6 +785,7 @@
   function renderAll() {
     renderWeather();
     renderAgenda();
+    renderEvent();
     renderAlerts();
     renderNote();
   }
@@ -793,6 +833,17 @@
     var card = closestWith(target, 'data-day');
     var boil = closestWith(target, 'data-boil');
     var kset = closestWith(target, 'data-kiosk');
+
+    // An open event closes on a tap anywhere outside it. Tapping another
+    // event switches to that one, tapping the same one closes it.
+    var evRow = closestWith(target, 'data-ev');
+    if (state.eventId) {
+      if ($('event-pane').contains(target)) return;
+      var tapped = evRow ? evRow.getAttribute('data-ev') : '';
+      openEvent(tapped && tapped !== state.eventId ? tapped : '');
+      return;
+    }
+    if (evRow) { openEvent(evRow.getAttribute('data-ev')); return; }
 
     var recentBtn = closestWith(target, 'data-recent');
     var resultBtn = closestWith(target, 'data-result');
@@ -939,12 +990,15 @@
   // tablet goes to sleep, so every wake starts from the same familiar screen.
   // Returns true if anything had to change.
   function resetView() {
-    var changed = Boolean(state.selected || state.showHourly || state.showAdvice || state.drawerOpen ||
+    var changed = Boolean(state.eventId || state.selected || state.showHourly || state.showAdvice || state.drawerOpen ||
       $('agenda').scrollTop > 0 || $('strip').scrollLeft !== $('strip').__rest);
     state.selected = null;
     state.showHourly = false;
     state.showAdvice = false;
     state.stripDay = '';
+    state.eventId = '';
+    renderEvent();
+    renderAgenda();
     openDrawer(false);
     $('day').classList.remove('swap');
     $('agenda').scrollTop = 0;

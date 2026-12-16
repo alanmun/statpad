@@ -133,13 +133,41 @@
     results.push({ label: 'location picker', problems: locProblems, saved: document.querySelectorAll('#loc-recent .loc-btn').length });
     results.push({ label: 'drawer', height: Math.round(d.height), rows: document.querySelectorAll('.set-row').length, problems: document.getElementById('drawer').classList.contains('open') ? [] : ['drawer did not open'] });
     // Mess everything up, reset, and the screen must be back at rest.
+    // The drag above mutes clicks for a moment, as it should. Wait it out.
+    setTimeout(function () {
     var st = window.statpad.state;
+    var ep = [];
+    var pane = document.getElementById('event-pane');
+    var rows = document.querySelectorAll('.ev');
+    if (rows.length < 2) ep.push('fewer than two events to try');
+    else {
+      rows[0].click();
+      var right = document.getElementById('right').getBoundingClientRect();
+      var pr = pane.getBoundingClientRect();
+      if (pane.hidden) ep.push('tapping an event did not open it');
+      if (Math.abs(pr.width - right.width) > 1 || Math.abs(pr.height - right.height) > 1) ep.push('the event does not cover the whole weather side');
+      if (pane.querySelector('.ep-title').textContent !== rows[0].querySelector('.ev-title').textContent) ep.push('wrong event shown');
+      if (document.querySelectorAll('.ev.sel').length !== 1) ep.push('the open event is not marked in the list');
+      pane.querySelector('.ep-title').click();
+      if (pane.hidden) ep.push('a tap inside the event closed it');
+      document.querySelectorAll('.ev')[1].click();
+      if (pane.hidden || pane.querySelector('.ep-title').textContent !== document.querySelectorAll('.ev')[1].querySelector('.ev-title').textContent) ep.push('tapping another event did not switch to it');
+      document.querySelectorAll('.ev')[1].click();
+      if (!pane.hidden) ep.push('tapping the open event again did not close it');
+      document.querySelectorAll('.ev')[0].click();
+      document.getElementById('time').click();
+      if (!pane.hidden || document.querySelector('.ev.sel')) ep.push('a tap outside did not close it');
+      document.querySelectorAll('.ev')[0].click();
+    }
+    results.push({ label: 'event opened', problems: ep });
+
     document.getElementById('agenda').scrollTop = 120;
     document.getElementById('strip').scrollLeft = 300;
     document.getElementById('temp').click();
     var again = window.statpad.reset();
     var rp = [];
     if (!again) rp.push('reset reported nothing to do');
+    if (st.eventId || !pane.hidden) rp.push('an event is still open');
     if (st.selected || st.showHourly || st.showAdvice || st.drawerOpen) rp.push('a selection or toggle survived the reset');
     if (document.querySelectorAll('.btn.on').length !== document.querySelectorAll('#drawer .btn.on').length) rp.push('a button is still pressed');
     if (document.getElementById('agenda').scrollTop !== 0) rp.push('agenda is not at the top');
@@ -156,6 +184,7 @@
     pre.id = 'selftest';
     pre.textContent = JSON.stringify(results);
     document.body.appendChild(pre);
+    }, 400);
   }
 
   var tries = 0;
