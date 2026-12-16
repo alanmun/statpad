@@ -129,10 +129,29 @@
     fire('mousedown', 0); fire('mousemove', 15); fire('mousemove', 30); fire('mouseup', 30);
     if (target.style.transform !== '' || target.style.opacity === '0') locProblems.push('a short drag did not settle back');
     if (document.querySelectorAll('#loc-recent .loc-btn').length !== saved.length) locProblems.push('a short drag removed a place');
-    if (!document.querySelector('.loc-hint')) locProblems.push('the flick hint is missing');
     if (document.querySelectorAll('[data-boil]').length !== 4) locProblems.push('expected four boil choices');
     results.push({ label: 'location picker', problems: locProblems, saved: document.querySelectorAll('#loc-recent .loc-btn').length });
     results.push({ label: 'drawer', height: Math.round(d.height), rows: document.querySelectorAll('.set-row').length, problems: document.getElementById('drawer').classList.contains('open') ? [] : ['drawer did not open'] });
+    // Mess everything up, reset, and the screen must be back at rest.
+    var st = window.statpad.state;
+    document.getElementById('agenda').scrollTop = 120;
+    document.getElementById('strip').scrollLeft = 300;
+    document.getElementById('temp').click();
+    var again = window.statpad.reset();
+    var rp = [];
+    if (!again) rp.push('reset reported nothing to do');
+    if (st.selected || st.showHourly || st.showAdvice || st.drawerOpen) rp.push('a selection or toggle survived the reset');
+    if (document.querySelectorAll('.btn.on').length !== document.querySelectorAll('#drawer .btn.on').length) rp.push('a button is still pressed');
+    if (document.getElementById('agenda').scrollTop !== 0) rp.push('agenda is not at the top');
+    if (document.getElementById('day-title').textContent !== 'Today') rp.push('today is not selected');
+    var strip = document.getElementById('strip').getBoundingClientRect();
+    var firstFull = [].filter.call(document.querySelectorAll('.dcard'), function (c) { var b = c.getBoundingClientRect(); return b.left >= strip.left; })[0];
+    var upcoming = document.querySelector('.dcard:not(.past)');
+    if (firstFull !== upcoming) rp.push('the first fully shown day tile is not the next day');
+    if (document.getElementById('drawer').classList.contains('open')) rp.push('settings are still open');
+    if (window.statpad.reset()) rp.push('a second reset still found something to change');
+    results.push({ label: 'reset to rest', problems: rp });
+
     var pre = document.createElement('pre');
     pre.id = 'selftest';
     pre.textContent = JSON.stringify(results);

@@ -67,6 +67,8 @@ class MainActivity : Activity() {
                 tapGuard.onScreenLit(litAt)
             } else if (state == Display.STATE_OFF) {
                 tapGuard.onScreenOff()
+                // Also covers the screen being turned off by the power button.
+                resetPage()
             }
             displayState = state
         }
@@ -226,6 +228,17 @@ class MainActivity : Activity() {
         }
         frame.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         web = view
+    }
+
+    /**
+     * Puts the page back to its resting look: today selected, nothing pressed,
+     * lists scrolled to the start. Called as the tablet goes to sleep, so each
+     * wake starts from the same screen.
+     */
+    fun resetPage() {
+        runOnUiThread {
+            web?.evaluateJavascript("window.statpad && window.statpad.reset && window.statpad.reset()", null)
+        }
     }
 
     fun loadDashboard() {

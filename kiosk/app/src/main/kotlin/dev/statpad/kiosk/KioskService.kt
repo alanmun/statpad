@@ -160,9 +160,12 @@ class KioskService : Service(), SensorEventListener {
         EventLog.write("sleep", "source=hold-ended hold_min=${settings.holdMinutes}")
         if (screenLock.isHeld) screenLock.release()
         val dpm = getSystemService(DevicePolicyManager::class.java)
+        // Reset the page first, while it can still run. The short wait gives it
+        // time to finish before the screen goes dark and the page is paused.
+        MainActivity.instance?.resetPage()
         if (dpm.isAdminActive(ComponentName(this, AdminReceiver::class.java))) {
-            // Truly off, at once. Not a black picture with the backlight on.
-            dpm.lockNow()
+            // Truly off. Not a black picture with the backlight on.
+            handler.postDelayed({ if (!wake.screenWanted) dpm.lockNow() }, 250)
         } else if (!warnedNoAdmin) {
             warnedNoAdmin = true
             EventLog.write("warn", "not device admin, screen turns off by the system timeout instead")
@@ -172,6 +175,9 @@ class KioskService : Service(), SensorEventListener {
 
     /** The screen changed without this service asking: power button or system timeout. */
     private fun onScreenChangedOutside(on: Boolean) {
+        // These notices can arrive late. Only believe one that still matches
+        // what the screen is doing now, or a stale "on" wakes a sleeping screen.
+        if (on != power.isInteractive) return
         if (on && !wake.screenWanted) {
             presence(Source.BUTTON)
         } else if (!on && wake.screenWanted) {

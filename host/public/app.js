@@ -300,6 +300,7 @@
       state.stripDay = w.todayKey;
       var first = stripEl.querySelector('.dcard:not(.past)');
       if (first) stripEl.scrollLeft = first.offsetLeft - 35;
+      stripEl.__rest = stripEl.scrollLeft;
     } else if (stripEl.scrollLeft !== keep) {
       stripEl.scrollLeft = keep;
     }
@@ -807,6 +808,12 @@
     var unitsBtn = closestWith(target, 'data-units');
     if (unitsBtn) {
       // Saved on the host, so it survives restarts and applies everywhere.
+      // Show the press right away rather than when the host answers, so the
+      // button does not pop back out for a moment.
+      if (state.data && state.data.settings) {
+        state.data.settings.units = unitsBtn.getAttribute('data-units');
+        renderDrawer();
+      }
       request('POST', 'api/settings', JSON.stringify({ units: unitsBtn.getAttribute('data-units') }), function (answer, raw) {
         if (!answer) return;
         state.data = answer;
@@ -926,16 +933,33 @@
 
   setInterval(renderClock, 1000);
   setInterval(load, POLL_MS);
+  // Puts the screen back to how it looks at rest: today selected, every
+  // toggle button released, settings shut, the day strip starting at tomorrow
+  // and the agenda scrolled to the top. The kiosk app calls this when the
+  // tablet goes to sleep, so every wake starts from the same familiar screen.
+  // Returns true if anything had to change.
+  function resetView() {
+    var changed = Boolean(state.selected || state.showHourly || state.showAdvice || state.drawerOpen ||
+      $('agenda').scrollTop > 0 || $('strip').scrollLeft !== $('strip').__rest);
+    state.selected = null;
+    state.showHourly = false;
+    state.showAdvice = false;
+    state.stripDay = '';
+    openDrawer(false);
+    $('day').classList.remove('swap');
+    $('agenda').scrollTop = 0;
+    renderWeather();
+    if (changed && kiosk && kiosk.note) {
+      try { kiosk.note('view reset to rest'); } catch (e) { /* ignore */ }
+    }
+    return changed;
+  }
+
   setInterval(function () {
-    // An ambient display should drift back to today once nobody is using it.
-    if ((state.selected || state.showHourly || state.showAdvice || state.drawerOpen) &&
-        Date.now() - state.lastTouch > RETURN_TO_TODAY_MS) {
-      state.selected = null;
-      state.stripDay = '';
-      state.showHourly = false;
-      state.showAdvice = false;
-      openDrawer(false);
-      renderWeather();
+    // Left alone with the screen still on, it drifts back to rest by itself.
+    if (state.lastTouch && Date.now() - state.lastTouch > RETURN_TO_TODAY_MS) {
+      state.lastTouch = 0;
+      resetView();
     }
   }, 30000);
 
@@ -957,5 +981,5 @@
   load();
 
   // Small hook for tests and for poking at states from a browser console.
-  window.statpad = { state: state, renderAll: renderAll, openDrawer: openDrawer, PROPOSED: PROPOSED };
+  window.statpad = { state: state, renderAll: renderAll, openDrawer: openDrawer, reset: resetView, PROPOSED: PROPOSED };
 })();
