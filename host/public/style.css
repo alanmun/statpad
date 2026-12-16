@@ -41,11 +41,16 @@ html, body {
 #root.boil-1 { font-family: "StatpadHand1", "Comic Neue", "Comic Sans MS", sans-serif; }
 #root.boil-2 { font-family: "StatpadHand2", "Comic Neue", "Comic Sans MS", sans-serif; }
 
+/* The page is drawn on a fixed 1280 x 800 canvas, the tablet's exact screen.
+   On any other size of window the whole canvas is scaled to fit (see fit() in
+   app.js), so a preview on a big monitor shows what the tablet will show. */
 #root {
   position: absolute;
-  left: 0; top: 0; right: 0; bottom: 0;
+  left: 0; top: 0;
+  width: 1280px; height: 800px;
   display: flex;
   overflow: hidden;
+  transform-origin: 0 0;
 }
 
 /* Icons carry three pre-drawn frames. Only the current one is shown. */
@@ -58,6 +63,9 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .scroll-y { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
 .scroll-x { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; }
 .scroll-y::-webkit-scrollbar, .scroll-x::-webkit-scrollbar { display: none; }
+/* No scrollbar may ever show, in any browser. */
+.scroll-y, .scroll-x, #drawer, html, body { scrollbar-width: none; -ms-overflow-style: none; }
+.scroll-x.dragging, .scroll-y.dragging { cursor: grabbing; }
 
 /* ---------- left: clock and agenda ---------- */
 
@@ -75,10 +83,10 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 #ampm { font-size: 44px; margin-left: 12px; color: var(--dim); }
 #sky { position: absolute; right: 0; top: 8px; color: var(--sun); }
 #sky.night { color: var(--sky); }
-#date { font-size: 40px; margin: 6px 0 18px 4px; }
+#date { font-size: 46px; margin: 6px 0 16px 4px; }
 
 #agenda { flex: 1 1 0; min-height: 0; padding-bottom: 40px; }
-.ag-day { font-size: 30px; color: var(--dim); margin: 18px 0 8px 2px; }
+.ag-day { font-size: 34px; color: var(--dim); margin: 18px 0 8px 2px; }
 .ag-day:first-child { margin-top: 0; }
 .ev {
   display: flex;
@@ -88,16 +96,17 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
   border: 3px solid transparent;
   border-radius: 14px;
 }
-.ev-time { flex: 0 0 150px; font-size: 30px; color: var(--dim); white-space: nowrap; }
-.ev-title { flex: 1 1 0; font-size: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ev-count { margin-left: 10px; font-size: 30px; white-space: nowrap; }
+.ev-time { flex: 0 0 142px; font-size: 32px; color: var(--dim); white-space: nowrap; }
+/* A long title wraps onto a second line instead of shrinking or being cut short. */
+.ev-title { flex: 1 1 0; min-width: 0; font-size: 40px; line-height: 1.1; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ev-count { margin-left: 10px; font-size: 34px; white-space: nowrap; }
 .ev.next .ev-time, .ev.next .ev-title { color: var(--lav); }
 .ev.next { border-color: var(--lav); }
 .ev.urgent { border-color: var(--red); }
 .ev.urgent .ev-time, .ev.urgent .ev-count { color: var(--red); }
 .ev.urgent .ev-title { color: var(--ink); }
 .ev.past .ev-time, .ev.past .ev-title { color: #555; }
-.empty { font-size: 32px; color: var(--dim); margin-top: 10px; }
+.empty { font-size: 38px; color: var(--dim); margin-top: 10px; }
 
 #sep { width: 3px; margin: 34px 0; background: var(--ink); border-radius: 2px; opacity: 0.9; }
 
@@ -106,8 +115,8 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 #right { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 26px 34px 0 34px; }
 #day { flex: 7 1 0; min-height: 0; display: flex; flex-direction: column; border: 4px solid transparent; border-radius: 22px; margin: -4px -10px 0 -10px; padding: 0 10px; }
 #day-head { display: flex; align-items: baseline; justify-content: space-between; }
-#day-title { font-size: 44px; }
-#place { font-size: 28px; color: var(--dim); }
+#day-title { font-size: 52px; }
+#place { font-size: 34px; color: var(--dim); }
 
 #day-main { display: flex; align-items: stretch; margin-top: 16px; }
 
@@ -131,37 +140,37 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 
 #advisory { flex: 0 0 250px; height: 210px; margin-right: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 #advisory .adv-icon { color: var(--mint); }
-#advisory .adv-title { font-size: 34px; margin-top: 4px; }
+#advisory .adv-title { font-size: 42px; margin-top: 2px; }
 #temp { flex: 1 1 0; height: 210px; display: flex; align-items: center; justify-content: center; }
 #temp .t-icon { color: var(--sky); margin-right: 22px; }
 #temp .t-num { font-size: 150px; line-height: 1; }
 #temp .t-unit { font-size: 50px; align-self: flex-start; margin-top: 30px; color: var(--dim); }
-#temp .t-range { font-size: 34px; color: var(--dim); margin-left: 22px; text-align: left; line-height: 1.3; }
+#temp .t-range { font-size: 42px; color: var(--dim); margin-left: 22px; text-align: left; line-height: 1.3; }
 
-#advice { font-size: 34px; margin-top: 16px; padding: 12px 18px; border: 3px solid var(--lav); border-radius: 16px; color: var(--ink); }
+#advice { font-size: 38px; margin-top: 16px; padding: 12px 18px; border: 3px solid var(--lav); border-radius: 16px; color: var(--ink); }
 
 #conditions { display: flex; margin-top: 18px; }
 .cond { flex: 1 1 0; display: flex; align-items: center; }
 .cond svg { color: var(--pink); margin-right: 10px; flex: 0 0 auto; }
-.cond-label { font-size: 24px; color: var(--dim); }
-.cond-value { font-size: 38px; }
+.cond-label { font-size: 30px; color: var(--dim); }
+.cond-value { font-size: 48px; line-height: 1.05; }
 
 #hourly { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-end; margin-top: 12px; padding-bottom: 4px; }
 .hbar { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; text-align: center; }
-.hbar-temp { font-size: 24px; margin-bottom: 4px; }
+.hbar-temp { font-size: 30px; margin-bottom: 4px; }
 .hbar-fill { background: var(--ink); border-left: 1px solid var(--bg); border-right: 1px solid var(--bg); border-radius: 4px 4px 0 0; }
-.hbar-hour { font-size: 20px; color: var(--dim); margin-top: 4px; white-space: nowrap; }
+.hbar-hour { font-size: 25px; color: var(--dim); margin-top: 4px; white-space: nowrap; }
 .hbar.past .hbar-fill { background: #555; }
 .hbar.past .hbar-temp { color: var(--dim); }
 .hbar.now .hbar-fill { background: var(--lav); }
 .hbar.now .hbar-temp, .hbar.now .hbar-hour { color: var(--lav); }
 
 #strip { flex: 3 1 0; min-height: 0; display: flex; align-items: center; white-space: nowrap; margin: 0 -34px; padding: 0 28px; }
-.dcard { flex: 0 0 104px; height: 178px; margin: 0 7px var(--depth) 7px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.dcard .dc-day { font-size: 26px; }
+.dcard { flex: 0 0 128px; height: 204px; margin: 0 7px var(--depth) 7px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.dcard .dc-day { font-size: 32px; }
 .dcard svg { margin: 4px 0; color: var(--sky); }
-.dcard .dc-high { font-size: 34px; }
-.dcard .dc-low { font-size: 26px; color: var(--dim); }
+.dcard .dc-high { font-size: 46px; line-height: 1.05; }
+.dcard .dc-low { font-size: 32px; color: var(--dim); }
 .dcard.past { border-color: #777; box-shadow: 0 var(--depth) 0 #777; color: #aaa; }
 .dcard.today { border-color: var(--lav); box-shadow: 0 var(--depth) 0 var(--lav); }
 
@@ -178,7 +187,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 
 #alert-panel { margin-top: 12px; padding: 12px 18px; border: 4px solid var(--red); border-radius: 16px; }
 #alert-panel .al-event { font-size: 40px; color: var(--red); }
-#alert-panel .al-instruction { font-size: 32px; margin-top: 4px; }
+#alert-panel .al-instruction { font-size: 36px; margin-top: 4px; }
 #day.alert { border-color: var(--red); }
 
 #alert-full {
@@ -197,9 +206,12 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 
 #decor { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; z-index: 1; }
 #decor .decor-item { position: absolute; opacity: 0.75; }
+/* The larger decorations live in the open band under the conditions row.
+   They step aside whenever that band is used for something. */
+#root.band-busy #decor .in-band { display: none; }
 #left, #right { position: relative; z-index: 2; }
 
-#note { position: absolute; left: 36px; bottom: 10px; font-size: 24px; color: var(--dim); z-index: 5; background: var(--bg); padding: 2px 10px; border-radius: 8px; }
+#note { position: absolute; left: 36px; bottom: 8px; font-size: 28px; color: var(--dim); z-index: 5; background: var(--bg); padding: 2px 10px; border-radius: 8px; }
 
 #edge { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; z-index: 20; }
 #drawer {
@@ -222,6 +234,28 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .set-label { flex: 0 0 330px; font-size: 32px; }
 .set-row .btn { min-width: 120px; height: 62px; padding: 0 20px; margin-right: 14px; font-size: 30px; }
 .set-value { font-size: 34px; min-width: 150px; text-align: center; margin-right: 14px; }
+/* Weather location: recent places as one-tap buttons, plus a search box. */
+#loc { margin-bottom: 18px; }
+#loc .set-label { margin-bottom: 10px; }
+#loc-recent, #loc-results { display: flex; flex-wrap: wrap; }
+.loc-btn { height: 62px; padding: 0 20px; margin: 0 14px 16px 0; font-size: 30px; white-space: nowrap; }
+#loc-search { display: flex; align-items: center; margin-bottom: 14px; }
+#loc-input {
+  flex: 0 1 520px; height: 66px; margin-right: 14px; padding: 0 18px;
+  font: inherit; font-size: 32px; color: var(--ink); background: var(--bg);
+  border: 3px solid var(--ink); border-radius: 16px; outline: none;
+  -webkit-user-select: text; user-select: text;
+}
+#loc-input:focus { border-color: var(--lav); }
+#loc-input::placeholder { color: #666; }
+#loc-go { height: 62px; padding: 0 24px; font-size: 30px; }
+.loc-msg { font-size: 28px; color: var(--dim); margin-bottom: 12px; }
+/* While typing, the drawer sits at the top of the screen so the on-screen
+   keyboard, which covers the bottom half, cannot hide it. */
+#drawer.typing { bottom: auto; top: 0; border-top: 0; border-bottom: 4px solid var(--ink); border-radius: 0 0 26px 26px; }
+#drawer { max-height: 100%; overflow-y: auto; }
+#drawer::-webkit-scrollbar { display: none; }
+
 #drawer-info { font-size: 24px; color: var(--dim); margin-top: 6px; }
 
 .loading #day-main, .loading #conditions { visibility: hidden; }

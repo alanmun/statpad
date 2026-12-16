@@ -5,8 +5,12 @@
 export function loadConfig(env = process.env) {
   const placeholders = [];
 
-  const hasLocation = Boolean(env.STATPAD_LAT && env.STATPAD_LON && env.STATPAD_TZ);
-  if (!hasLocation) placeholders.push('location');
+  // The starting weather location. Once a location is picked on the dashboard
+  // it is saved and this is no longer used.
+  const hasLocation = Boolean(env.STATPAD_LAT && env.STATPAD_LON);
+  const location = hasLocation
+    ? { name: env.STATPAD_PLACE || 'Home', region: '', lat: Number(env.STATPAD_LAT), lon: Number(env.STATPAD_LON), tz: env.STATPAD_WEATHER_TZ || env.STATPAD_TZ || 'UTC' }
+    : { name: 'Chicago', region: 'Illinois', lat: 41.88, lon: -87.63, tz: 'America/Chicago' };
 
   const icsUrl = (env.STATPAD_ICS_URL || '').trim();
   if (!icsUrl) placeholders.push('calendar');
@@ -18,10 +22,14 @@ export function loadConfig(env = process.env) {
     // Which network address to listen on. The tablet needs the default (all).
     // 127.0.0.1 keeps it private to this machine, which is enough for the emulator.
     bind: env.STATPAD_BIND || '0.0.0.0',
-    place: hasLocation ? env.STATPAD_PLACE || '' : 'Chicago',
-    lat: hasLocation ? Number(env.STATPAD_LAT) : 41.88,
-    lon: hasLocation ? Number(env.STATPAD_LON) : -87.63,
-    tz: hasLocation ? env.STATPAD_TZ : 'America/Chicago',
+    // The clock and the calendar use the home time zone. It does not follow
+    // the weather location, so looking at another city's weather never moves
+    // the clock. Defaults to the zone of the machine running the host.
+    tz: env.STATPAD_TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    location,
+    hasLocation,
+    // Where the chosen and recent locations are saved.
+    dataDir: env.STATPAD_DATA_DIR || '',
     units,
     icsUrl,
     placeholders,

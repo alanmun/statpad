@@ -42,6 +42,16 @@
     [].forEach.call(document.querySelectorAll('.ev'), function (ev, i) {
       if (ev.scrollWidth > ev.clientWidth + 1) out.problems.push('event ' + i + ' overflows');
     });
+    [].forEach.call(document.querySelectorAll('.dcard, .cond, #advisory'), function (el) {
+      if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 8) out.problems.push((el.id || el.className) + ' content overflows by ' + (el.scrollWidth - el.clientWidth) + 'x' + (el.scrollHeight - el.clientHeight));
+    });
+    var band = document.querySelectorAll('#decor .in-band');
+    [].forEach.call(band, function (el) {
+      if (!el.offsetWidth) return;
+      ['conditions', 'strip', 'day-main'].forEach(function (id) { if (overlaps(rect(el), rect($(id)))) out.problems.push('a decoration overlaps ' + id); });
+    });
+    var first = document.querySelector('#decor .decor-item');
+    if (first) ['time', 'ampm', 'date', 'sky'].forEach(function (id) { if (overlaps(rect(first), rect($(id)))) out.problems.push('clock decoration overlaps ' + id); });
     out.counts = {
       events: document.querySelectorAll('.ev').length,
       urgent: document.querySelectorAll('.ev.urgent').length,
@@ -78,8 +88,16 @@
     if (card) { card.click(); results.push(measure('another day selected')); }
     var past = document.querySelector('.dcard.past');
     if (past) { past.click(); results.push(measure('past day selected')); }
+    document.getElementById('drawer').style.transition = 'none';
     window.statpad.openDrawer(true);
     var d = document.getElementById('drawer').getBoundingClientRect();
+    var locProblems = [];
+    if (!document.querySelectorAll('#loc-recent .loc-btn').length) locProblems.push('no saved location buttons');
+    if (!document.querySelector('#loc-recent .loc-btn.on')) locProblems.push('current location is not marked');
+    var input = document.getElementById('loc-input').getBoundingClientRect();
+    if (input.width < 200 || input.bottom > window.innerHeight || input.top < 0) locProblems.push('search box is off screen');
+    if (d.height > window.innerHeight) locProblems.push('drawer is taller than the screen');
+    results.push({ label: 'location picker', problems: locProblems, saved: document.querySelectorAll('#loc-recent .loc-btn').length });
     results.push({ label: 'drawer', height: Math.round(d.height), rows: document.querySelectorAll('.set-row').length, problems: document.getElementById('drawer').classList.contains('open') ? [] : ['drawer did not open'] });
     var pre = document.createElement('pre');
     pre.id = 'selftest';

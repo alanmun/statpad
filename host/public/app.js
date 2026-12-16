@@ -166,7 +166,7 @@
   }
 
   function cond(iconName, label, value) {
-    return '<div class="cond">' + icon(iconName, 46) + '<div><div class="cond-label">' + label +
+    return '<div class="cond">' + icon(iconName, 58) + '<div><div class="cond-label">' + label +
       '</div><div class="cond-value">' + value + '</div></div></div>';
   }
 
@@ -260,6 +260,7 @@
 
     $('day').classList.toggle('with-hourly', state.showHourly);
     $('day').classList.toggle('with-advice', state.showAdvice);
+    root.classList.toggle('band-busy', state.showHourly || state.showAdvice || Boolean(state.severe));
     $('hourly').hidden = !state.showHourly;
     setHtml($('hourly'), state.showHourly ? renderHourly(day, w) : '');
     // Sizes are set from script, not written into the markup: the page's
@@ -274,7 +275,7 @@
       if (d.key === day.key) return;
       strip += '<button type="button" class="btn dcard' + (d.isPast ? ' past' : '') + (d.isToday ? ' today' : '') +
         '" data-day="' + d.key + '"><span class="dc-day">' + (d.isToday ? 'Today' : esc(d.weekday.slice(0, 3)) + ' ' + d.dayNum) +
-        '</span>' + icon(d.kind, 52) + '<span class="dc-high">' + d.high + '°</span><span class="dc-low">' + d.low + '°</span></button>';
+        '</span>' + icon(d.kind, 62) + '<span class="dc-high">' + d.high + '°</span><span class="dc-low">' + d.low + '°</span></button>';
     });
     setHtml($('strip'), strip);
     // At rest the strip starts at today or tomorrow. Past days sit off to the
@@ -283,6 +284,7 @@
       state.stripDay = w.todayKey + '|' + day.key;
       var first = $('strip').querySelector('.dcard:not(.past)');
       if (first) $('strip').scrollLeft = first.offsetLeft - 35;
+      $('strip').__scrolled = $('strip').scrollLeft;
     }
 
     if (PROPOSED.sunMoon) {
@@ -322,6 +324,7 @@
         '</div><div class="al-instruction">' + esc(warning.instruction) + '</div>');
     }
     state.severe = Boolean(shelter || warning);
+    root.classList.toggle('band-busy', state.showHourly || state.showAdvice || state.severe);
     applyBoil();
   }
 
@@ -350,7 +353,9 @@
     mild: [['sprout', 'mint'], ['star', 'pink'], ['leaf', 'mint'], ['sprout', 'mint']],
   };
   // Corner spots that stay clear of the information.
-  var SPOTS = [[12, 728, 58], [444, 736, 46], [1238, 262, 34], [466, 6, 34]];
+  // Spots that stay clear of the information: one by the clock, three in the
+  // open band between the conditions row and the day strip.
+  var SPOTS = [[440, 112, 40], [596, 452, 66], [884, 474, 54], [1150, 448, 66]];
 
   function renderDecor(w) {
     var set = decorSetFor(w);
@@ -362,7 +367,7 @@
     DECOR[set].forEach(function (item, i) {
       var spot = SPOTS[i];
       var el = document.createElement('span');
-      el.className = 'decor-item';
+      el.className = 'decor-item' + (i > 0 ? ' in-band' : '');
       el.style.left = spot[0] + 'px';
       el.style.top = spot[1] + 'px';
       el.style.color = 'var(--' + item[1] + ')';
@@ -423,6 +428,8 @@
   // The result goes to the kiosk log, so the real tablet reports how smooth
   // scrolling actually is. The screen refreshes 60 times a second, so a frame
   // longer than about 25 ms is a visible stutter.
+  var canvasScale = 1;
+  var suppressClickUntil = 0;
   var touch = { quietUntil: 0, down: false, frames: 0, slow: 0, worst: 0, last: 0, first: 0, raf: 0 };
 
   function frameTick(t) {
@@ -482,6 +489,97 @@
       '<button type="button" class="btn" data-kiosk="' + key + '" data-delta="' + step + '">more</button></div>';
   }
 
+  // ---------- weather location ----------
+
+  var loc = { results: null, message: '', busy: false };
+
+  function locLabel(l) {
+    return l.name + (l.region ? ', ' + l.region : '');
+  }
+
+  function renderLocations() {
+    var data = state.data;
+    var recent = data && data.locations ? data.locations.recent : [];
+    var html = '';
+    recent.forEach(function (l, i) {
+      html += '<button type="button" class="btn loc-btn' + (i === 0 ? ' on' : '') + '" data-recent="' + i + '">' + esc(locLabel(l)) + '</button>';
+    });
+    setHtml($('loc-recent'), html);
+
+    var out = '';
+    if (loc.message) out += '<div class="loc-msg">' + esc(loc.message) + '</div>';
+    (loc.results || []).forEach(function (l, i) {
+      out += '<button type="button" class="btn loc-btn" data-result="' + i + '">' + esc(locLabel(l)) + '</button>';
+    });
+    setHtml($('loc-results'), out);
+  }
+
+  function request(method, url, body, done) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, url, true);
+    xhr.timeout = 25000;
+    if (body) xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.onload = function () {
+      var parsed = null;
+      try { parsed = JSON.parse(xhr.responseText); } catch (e) { /* handled below */ }
+      done(xhr.status === 200 ? parsed : null, xhr.responseText);
+    };
+    xhr.onerror = xhr.ontimeout = function () { done(null, ''); };
+    xhr.send(body || null);
+  }
+
+  function searchLocation() {
+    var text = $('loc-input').value.trim();
+    if (text.length < 2 || loc.busy) return;
+    loc.busy = true;
+    loc.results = null;
+    loc.message = 'Searching...';
+    renderLocations();
+    request('GET', 'api/locations/search?q=' + encodeURIComponent(text), null, function (answer) {
+      loc.busy = false;
+      loc.results = answer ? answer.results : [];
+      loc.message = !answer ? 'Could not search right now.' : answer.error ? answer.error :
+        loc.results.length ? 'Pick one:' : 'No place found by that name.';
+      renderLocations();
+    });
+  }
+
+  // Makes a place the weather location. The host remembers the last ten.
+  function chooseLocation(place) {
+    if (!place || loc.busy) return;
+    loc.busy = true;
+    loc.results = null;
+    loc.message = 'Loading weather for ' + place.name + '...';
+    renderLocations();
+    request('POST', 'api/location', JSON.stringify(place), function (answer, raw) {
+      loc.busy = false;
+      if (!answer) {
+        loc.message = 'Could not change the location.';
+        renderLocations();
+        return;
+      }
+      state.data = answer;
+      state.selected = null;
+      state.stripDay = '';
+      try { localStorage.setItem('statpad.data', raw); } catch (e) { /* ignore */ }
+      loc.message = '';
+      $('loc-input').value = '';
+      $('loc-input').blur();
+      $('drawer').classList.remove('typing');
+      renderAll();
+      renderDrawer();
+      if (kiosk && kiosk.note) {
+        try { kiosk.note('weather location changed'); } catch (e) { /* ignore */ }
+      }
+    });
+  }
+
+  $('loc-input').addEventListener('focus', function () { $('drawer').classList.add('typing'); });
+  $('loc-input').addEventListener('keydown', function (ev) {
+    state.lastTouch = Date.now();
+    if (ev.keyCode === 13) { ev.preventDefault(); searchLocation(); }
+  });
+
   function renderDrawer() {
     var rows = '<div class="set-row"><span class="set-label">Boil animation</span>';
     BOIL_CHOICES.forEach(function (c) {
@@ -493,6 +591,7 @@
       rows += stepper('Screen stays on for', 'holdMinutes', ks.holdMinutes, 'min', 15);
       rows += stepper('Tap guard after wake', 'tapGuardMs', ks.tapGuardMs, 'ms', 100);
     }
+    renderLocations();
     setHtml($('drawer-rows'), rows);
     var info = [];
     if (state.data && state.data.placeholders.length) info.push('Placeholders in use: ' + state.data.placeholders.join(', '));
@@ -504,6 +603,12 @@
     if (open) renderDrawer();
     if (state.drawerOpen !== open && kiosk && kiosk.note) {
       try { kiosk.note(open ? 'settings drawer opened' : 'settings drawer closed'); } catch (e) { /* ignore */ }
+    }
+    if (!open) {
+      $('loc-input').blur();
+      $('drawer').classList.remove('typing');
+      loc.results = null;
+      loc.message = '';
     }
     state.drawerOpen = open;
     // The drawer slides by moving, never by resizing, so the graphics chip
@@ -564,6 +669,20 @@
     var boil = closestWith(target, 'data-boil');
     var kset = closestWith(target, 'data-kiosk');
 
+    var recentBtn = closestWith(target, 'data-recent');
+    var resultBtn = closestWith(target, 'data-result');
+    if (recentBtn) {
+      var ri = Number(recentBtn.getAttribute('data-recent'));
+      if (ri > 0) chooseLocation(state.data.locations.recent[ri]);
+      return;
+    }
+    if (resultBtn) {
+      chooseLocation((loc.results || [])[Number(resultBtn.getAttribute('data-result'))]);
+      return;
+    }
+    if (target === $('loc-go')) { searchLocation(); return; }
+    if (target === $('place')) { openDrawer(true); return; }
+
     if (boil) {
       state.boilMs = Number(boil.getAttribute('data-boil'));
       saveSettings();
@@ -617,6 +736,54 @@
   document.addEventListener('mousemove', dragMove);
   document.addEventListener('touchend', dragEnd);
   document.addEventListener('mouseup', dragEnd);
+
+  // With a mouse (previewing on a PC) the lists scroll by click and drag, the
+  // way a finger drags them on the tablet.
+  var mouseDrag = null;
+  document.addEventListener('mousedown', function (ev) {
+    var el = ev.target;
+    while (el && el !== root && !(el.classList && (el.classList.contains('scroll-x') || el.classList.contains('scroll-y')))) el = el.parentNode;
+    if (!el || el === root) return;
+    mouseDrag = { el: el, x: ev.clientX, y: ev.clientY, left: el.scrollLeft, top: el.scrollTop, moved: false };
+  });
+  document.addEventListener('mousemove', function (ev) {
+    if (!mouseDrag) return;
+    var dx = (ev.clientX - mouseDrag.x) / canvasScale;
+    var dy = (ev.clientY - mouseDrag.y) / canvasScale;
+    if (!mouseDrag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+    mouseDrag.moved = true;
+    mouseDrag.el.classList.add('dragging');
+    mouseDrag.el.scrollLeft = mouseDrag.left - dx;
+    mouseDrag.el.scrollTop = mouseDrag.top - dy;
+  });
+  document.addEventListener('mouseup', function () {
+    if (!mouseDrag) return;
+    mouseDrag.el.classList.remove('dragging');
+    // A drag must not also count as a click on whatever was under the pointer.
+    if (mouseDrag.moved) suppressClickUntil = Date.now() + 250;
+    mouseDrag = null;
+  });
+  document.addEventListener('click', function (ev) {
+    if (Date.now() < suppressClickUntil) { ev.stopPropagation(); ev.preventDefault(); }
+  }, true);
+
+  // ---------- fit the fixed canvas to the window ----------
+
+  function fit() {
+    var scale = Math.min(window.innerWidth / 1280, window.innerHeight / 800);
+    // On the tablet the canvas is the screen, so nothing is scaled at all.
+    if (Math.abs(scale - 1) < 0.01 && window.innerWidth <= 1290) {
+      canvasScale = 1;
+      root.style.transform = '';
+      return;
+    }
+    canvasScale = scale;
+    var x = Math.round((window.innerWidth - 1280 * scale) / 2);
+    var y = Math.round((window.innerHeight - 800 * scale) / 2);
+    root.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
+  }
+  window.addEventListener('resize', fit);
+  fit();
 
   // ---------- timers ----------
 

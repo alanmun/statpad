@@ -4,23 +4,32 @@ import { test } from 'node:test';
 import { normalizeAlerts, tierOf } from '../lib/alerts.js';
 import { parseCalendar, sampleCalendarText } from '../lib/calendar.js';
 import { loadConfig } from '../lib/config.js';
+import { clean, createLocationBook, parseQuery, searchPlaces } from '../lib/locations.js';
+import { mkdtempSync, readFileSync as readFile } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createStore } from '../lib/store.js';
 import { advisoryFor, kindOfCode, normalizeWeather } from '../lib/weather.js';
 import { createServer } from '../server.js';
 
-const config = loadConfig({});
+const config = loadConfig({ STATPAD_TZ: 'America/Chicago' });
+const weatherPlace = { ...config, ...config.location };
 const rawWeather = JSON.parse(readFileSync(new URL('../fixtures/open-meteo.json', import.meta.url)));
 // The fixture was captured on the evening of 15 December 2026, Chicago time.
 const fixtureNow = new Date('2026-12-16T03:30:00Z');
 
-test('config falls back to placeholders and reports them', () => {
-  assert.deepEqual(config.placeholders, ['location', 'calendar']);
-  const real = loadConfig({ STATPAD_LAT: '1', STATPAD_LON: '2', STATPAD_TZ: 'UTC', STATPAD_ICS_URL: 'https://x' });
+test('config: calendar placeholder is reported, home zone is separate from the weather zone', () => {
+  assert.deepEqual(config.placeholders, ['calendar']);
+  assert.equal(config.hasLocation, false);
+  assert.equal(config.location.name, 'Chicago');
+  const real = loadConfig({ STATPAD_LAT: '1', STATPAD_LON: '2', STATPAD_TZ: 'America/New_York', STATPAD_WEATHER_TZ: 'UTC', STATPAD_ICS_URL: 'https://x' });
   assert.deepEqual(real.placeholders, []);
+  assert.equal(real.tz, 'America/New_York');
+  assert.equal(real.location.tz, 'UTC');
 });
 
 test('weather: today is found in the configured zone, not UTC', () => {
-  const w = normalizeWeather(rawWeather, config, fixtureNow);
+  const w = normalizeWeather(rawWeather, weatherPlace, fixtureNow);
   assert.equal(w.todayKey, '2026-12-15');
   assert.equal(w.nowHourKey, '2026-12-15T21');
   assert.equal(w.days.filter((d) => d.isToday).length, 1);
@@ -30,7 +39,7 @@ test('weather: today is found in the configured zone, not UTC', () => {
 });
 
 test('weather: every day has whole-number temperatures and an advisory', () => {
-  const w = normalizeWeather(rawWeather, config, fixtureNow);
+  const w = normalizeWeather(rawWeather, weatherPlace, fixtureNow);
   for (const d of w.days) {
     assert.ok(Number.isInteger(d.high) && Number.isInteger(d.low), d.key);
     assert.ok(d.advisory.title && d.advisory.detail, d.key);
@@ -154,6 +163,8 @@ test('server: serves the page, the data and nothing outside the public folder', 
     assert.equal((await fetch(`${base}/%2e%2e/server.js`)).status, 404);
     assert.equal((await fetch(`${base}/..%2fpackage.json`)).status, 404);
     assert.equal((await fetch(`${base}/api/dashboard`, { method: 'POST' })).status, 405);
+    assert.deepEqual(data.placeholders, ['location', 'calendar']);
+    assert.equal(data.locations.current.name, 'Chicago');
   } finally {
     server.close();
   }
@@ -187,4 +198,102 @@ test('store: a take-shelter warning asks the tablet to wake', async () => {
   const store = createStore(config, { fetchImpl, log: () => {} });
   await store.refreshAll();
   assert.deepEqual(store.wake(), { wake: true, reason: 'Tornado Warning', id: 'x1' });
+});
+
+// ---------- weather locations ----------
+
+const ARLINGTONS = {
+  results: [
+    { name: 'Arlington', admin1: 'Texas', country: 'United States', country_code: 'US', latitude: 32.73569, longitude: -97.10807, timezone: 'America/Chicago' },
+    { name: 'Arlington', admin1: 'Virginia', country: 'United States', country_code: 'US', latitude: 38.88101, longitude: -77.10428, timezone: 'America/New_York' },
+    { name: 'Arlington', admin1: 'Massachusetts', country: 'United States', country_code: 'US', latitude: 42.41537, longitude: -71.15644, timezone: 'America/New_York' },
+  ],
+};
+const PITTSBURGH = { name: 'Pittsburgh', region: 'Pennsylvania', lat: 40.4406, lon: -79.9959, tz: 'America/New_York' };
+
+test('locations: a typed state or country is split off as a hint', () => {
+  assert.deepEqual(parseQuery('Arlington VA'), { name: 'Arlington', hint: 'VA' });
+  assert.deepEqual(parseQuery('arlington, virginia'), { name: 'arlington', hint: 'virginia' });
+  assert.deepEqual(parseQuery('  New   York '), { name: 'New York', hint: '' });
+  assert.deepEqual(parseQuery('Paris, France'), { name: 'Paris', hint: 'France' });
+  // "La" is a state code, but a two-word name ending in a real word stays whole.
+  assert.deepEqual(parseQuery('Baton Rouge'), { name: 'Baton Rouge', hint: '' });
+});
+
+test('locations: the hint picks the right place among same-named ones', async () => {
+  const seen = [];
+  const fetchImpl = async (url) => { seen.push(String(url)); return { ok: true, json: async () => ARLINGTONS }; };
+  const va = await searchPlaces('Arlington VA', fetchImpl);
+  assert.equal(va.length, 1);
+  assert.equal(va[0].region, 'Virginia');
+  assert.match(seen[0], /name=Arlington&/);
+  assert.equal((await searchPlaces('Arlington', fetchImpl)).length, 3);
+  // A hint that matches nothing shows everything instead of an empty list.
+  assert.equal((await searchPlaces('Arlington, Narnia', fetchImpl)).length, 3);
+  assert.deepEqual(await searchPlaces('A', fetchImpl), []);
+});
+
+test('locations: bad input is refused', () => {
+  assert.equal(clean({ name: 'X', lat: 91, lon: 0, tz: 'UTC' }), null);
+  assert.equal(clean({ name: 'X', lat: 1, lon: 2, tz: 'Not/AZone' }), null);
+  assert.equal(clean({ name: '', lat: 1, lon: 2, tz: 'UTC' }), null);
+  assert.equal(clean({ name: 'X', lat: 'abc', lon: 2, tz: 'UTC' }), null);
+  assert.equal(clean(null), null);
+  assert.deepEqual(clean({ name: ' X ', lat: '1.234567', lon: 2, tz: 'UTC', extra: 'dropped' }), { name: 'X', region: '', lat: 1.2346, lon: 2, tz: 'UTC' });
+});
+
+test('locations: the last ten are kept, newest first, without repeats, across restarts', () => {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'statpad-')), 'data', 'locations.json');
+  const book = createLocationBook(file, config.location);
+  assert.equal(book.chosen(), false);
+  assert.equal(book.current().name, 'Chicago');
+
+  for (let i = 0; i < 12; i += 1) book.select({ name: `Town ${i}`, lat: i, lon: i, tz: 'UTC' });
+  assert.equal(book.recent().length, 10);
+  assert.equal(book.current().name, 'Town 11');
+  assert.equal(book.recent()[9].name, 'Town 2');
+
+  // Picking an older one again moves it to the front instead of adding a copy.
+  book.select({ name: 'Town 5', lat: 5, lon: 5, tz: 'UTC' });
+  assert.equal(book.recent().length, 10);
+  assert.deepEqual(book.recent().slice(0, 2).map((r) => r.name), ['Town 5', 'Town 11']);
+  assert.equal(book.select({ name: 'Bad', lat: 999, lon: 0, tz: 'UTC' }), null);
+
+  const reopened = createLocationBook(file, config.location);
+  assert.equal(reopened.chosen(), true);
+  assert.equal(reopened.current().name, 'Town 5');
+  assert.equal(JSON.parse(readFile(file, 'utf8')).recent.length, 10);
+});
+
+test('locations: choosing one refetches weather for it and keeps the home clock zone', async () => {
+  const asked = [];
+  const fetchImpl = async (url) => {
+    asked.push(String(url));
+    const body = String(url).includes('open-meteo') ? rawWeather : { features: [] };
+    return { ok: true, status: 200, json: async () => body, text: async () => '' };
+  };
+  const store = createStore(config, { fetchImpl, log: () => {} });
+  await store.refreshAll();
+  asked.length = 0;
+  const server = createServer(store).listen(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (body) => fetch(`${base}/api/location`, { method: 'POST', body });
+  try {
+    const res = await post(JSON.stringify(PITTSBURGH));
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.place, 'Pittsburgh');
+    assert.equal(data.tz, 'America/Chicago', 'the clock stays on home time');
+    assert.deepEqual(data.locations.recent.map((r) => r.name), ['Pittsburgh', 'Chicago']);
+    assert.deepEqual(data.placeholders, ['calendar']);
+    assert.ok(asked.some((u) => u.includes('latitude=40.4406') && u.includes('America%2FNew_York')));
+    assert.ok(asked.some((u) => u.includes('alerts/active?point=40.4406,-79.9959')));
+
+    assert.equal((await post('{"name":"x","lat":500,"lon":0,"tz":"UTC"}')).status, 400);
+    assert.equal((await post('not json')).status, 400);
+    assert.equal((await post('x'.repeat(5000))).status, 400);
+    assert.equal((await (await fetch(`${base}/api/dashboard`)).json()).place, 'Pittsburgh');
+  } finally {
+    server.close();
+  }
 });

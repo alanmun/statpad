@@ -30,8 +30,26 @@ const SECURITY_HEADERS = {
   'Referrer-Policy': 'no-referrer',
 };
 
-function sendJson(res, body) {
-  res.writeHead(200, {
+// Reads a small request body. Anything large is cut off: nothing the page
+// sends is more than a few hundred bytes.
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      // Past the limit the rest is read and thrown away, so the sender still
+      // gets a proper refusal instead of a dropped connection.
+      if (size > 2048) reject(new Error('too large'));
+      else chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function sendJson(res, body, status = 200) {
+  res.writeHead(status, {
     ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -62,6 +80,16 @@ async function sendFile(res, urlPath) {
 
 export function createServer(store) {
   return http.createServer(async (req, res) => {
+    if (req.method === 'POST' && req.url === '/api/location') {
+      // The one thing the page may change on the host: the weather location.
+      try {
+        const loc = await store.setLocation(JSON.parse(await readBody(req)));
+        if (!loc) return sendJson(res, { error: 'That is not a usable location.' }, 400);
+        return sendJson(res, store.snapshot());
+      } catch {
+        return sendJson(res, { error: 'Could not read that request.' }, 400);
+      }
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, SECURITY_HEADERS).end();
       return;
@@ -75,6 +103,14 @@ export function createServer(store) {
     }
     if (urlPath === '/api/dashboard') return sendJson(res, store.snapshot());
     if (urlPath === '/api/wake') return sendJson(res, store.wake());
+    if (urlPath === '/api/locations/search') {
+      const q = new URL(req.url, 'http://host').searchParams.get('q') || '';
+      try {
+        return sendJson(res, { results: await store.search(q) });
+      } catch (err) {
+        return sendJson(res, { results: [], error: 'Place lookup is unavailable right now.' });
+      }
+    }
     if (await sendFile(res, urlPath)) return;
     res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain' }).end('Not found');
   });
@@ -83,7 +119,8 @@ export function createServer(store) {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const config = loadConfig();
-  const store = createStore(config);
+  const dataDir = config.dataDir || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
+  const store = createStore(config, { locationFile: path.join(dataDir, 'locations.json') });
   await store.refreshAll();
   store.start();
   createServer(store).listen(config.port, config.bind, () => {

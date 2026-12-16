@@ -69,7 +69,7 @@ These stand in for decisions Alan has not made yet. Each is easy to swap.
 
 | Placeholder | Where to change it |
 | --- | --- |
-| Weather location: Chicago | `host/.env` |
+| Weather location: Chicago, until one is picked | Swipe up from the bottom edge of the dashboard and search. The last ten picks are remembered in `host/data/locations.json`. |
 | Calendar: sample events | `STATPAD_ICS_URL` in `host/.env` |
 | Hosting: this PC | Run `host/` on whichever machine is chosen |
 | Theme: hand-drawn first | The page as built |

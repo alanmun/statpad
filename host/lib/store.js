@@ -4,11 +4,22 @@
 
 import { fetchAlerts, normalizeAlerts } from './alerts.js';
 import { fetchCalendarText, parseCalendar, sampleCalendarText } from './calendar.js';
+import { createLocationBook, searchPlaces } from './locations.js';
 import { fetchWeather, normalizeWeather } from './weather.js';
 
 const MINUTE = 60000;
 
-export function createStore(config, { fetchImpl = fetch, log = console.log } = {}) {
+export function createStore(config, { fetchImpl = fetch, log = console.log, locationFile = null } = {}) {
+  const book = createLocationBook(locationFile, config.location);
+  // Weather and alerts are fetched for the current location, in its own time
+  // zone. Bumped on every location change so a slow answer for the previous
+  // place is thrown away instead of shown.
+  let generation = 0;
+  const place = () => {
+    const loc = book.current();
+    return { ...config, lat: loc.lat, lon: loc.lon, tz: loc.tz };
+  };
+
   const sources = {
     weather: { every: 10 * MINUTE, raw: null, fetchedAt: 0, error: null },
     calendar: { every: 5 * MINUTE, raw: null, fetchedAt: 0, error: null },
@@ -16,18 +27,22 @@ export function createStore(config, { fetchImpl = fetch, log = console.log } = {
   };
 
   const loaders = {
-    weather: () => fetchWeather(config, fetchImpl),
+    weather: () => fetchWeather(place(), fetchImpl),
     calendar: () => (config.icsUrl ? fetchCalendarText(config, fetchImpl) : null),
-    alerts: () => fetchAlerts(config, fetchImpl),
+    alerts: () => fetchAlerts(place(), fetchImpl),
   };
 
   async function refresh(name) {
     const source = sources[name];
+    const started = generation;
     try {
-      source.raw = await loaders[name]();
+      const raw = await loaders[name]();
+      if (started !== generation && name !== 'calendar') return;
+      source.raw = raw;
       source.fetchedAt = Date.now();
       source.error = null;
     } catch (err) {
+      if (started !== generation && name !== 'calendar') return;
       source.error = err.message;
       log(`[${name}] refresh failed: ${err.message}`);
     }
@@ -63,8 +78,9 @@ export function createStore(config, { fetchImpl = fetch, log = console.log } = {
     const out = {
       now: nowMs,
       tz: config.tz,
-      place: config.place,
-      placeholders: config.placeholders,
+      place: book.current().name,
+      locations: { current: book.current(), recent: book.recent() },
+      placeholders: placeholders(),
       status: {
         weather: status('weather', nowMs),
         calendar: status('calendar', nowMs),
@@ -77,7 +93,7 @@ export function createStore(config, { fetchImpl = fetch, log = console.log } = {
 
     if (sources.weather.raw) {
       try {
-        out.weather = normalizeWeather(sources.weather.raw, config, now);
+        out.weather = normalizeWeather(sources.weather.raw, place(), now);
       } catch (err) {
         out.status.weather = { ...out.status.weather, ok: false, error: err.message };
       }
@@ -101,6 +117,29 @@ export function createStore(config, { fetchImpl = fetch, log = console.log } = {
     return out;
   }
 
+  function placeholders() {
+    const list = config.placeholders.slice();
+    if (!book.chosen() && !config.hasLocation) list.unshift('location');
+    return list;
+  }
+
+  // Switches the weather to another place and remembers it. The old place's
+  // weather is dropped at once so it is never shown under the new name.
+  async function setLocation(input) {
+    const loc = book.select(input);
+    if (!loc) return null;
+    generation += 1;
+    for (const name of ['weather', 'alerts']) {
+      sources[name].raw = null;
+      sources[name].fetchedAt = 0;
+      sources[name].error = null;
+    }
+    await Promise.all([refresh('weather'), refresh('alerts')]);
+    return loc;
+  }
+
+  const search = (text) => searchPlaces(text, fetchImpl);
+
   // Asked by the kiosk app while the screen is off. Only a take-shelter warning
   // is allowed to wake the tablet at night.
   function wake(now = new Date()) {
@@ -108,5 +147,5 @@ export function createStore(config, { fetchImpl = fetch, log = console.log } = {
     return shelter ? { wake: true, reason: shelter.event, id: shelter.id } : { wake: false };
   }
 
-  return { refresh, refreshAll, start, snapshot, wake, sources };
+  return { refresh, refreshAll, start, snapshot, wake, sources, setLocation, search };
 }

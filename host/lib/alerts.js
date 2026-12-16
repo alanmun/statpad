@@ -32,6 +32,8 @@ export async function fetchAlerts(config, fetchImpl = fetch) {
     headers: { 'User-Agent': USER_AGENT, Accept: 'application/geo+json' },
     signal: AbortSignal.timeout(15000),
   });
+  // The service only covers the United States. Elsewhere there are simply no alerts.
+  if (res.status === 400 || res.status === 404) return { features: [] };
   if (!res.ok) throw new Error(`NWS answered ${res.status}`);
   return res.json();
 }
