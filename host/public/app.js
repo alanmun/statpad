@@ -401,7 +401,6 @@
       text = 'Offline. Last updated ' + timeFormat.format(new Date(data.now)) + '.';
     } else if (data.status.weather.stale || !data.status.weather.ok) text = 'Weather may be out of date.';
     else if (!data.status.calendar.ok) text = 'Calendar may be out of date.';
-    else if (data.placeholders.indexOf('calendar') !== -1) text = 'Sample calendar';
     $('note').hidden = !text;
     $('note').textContent = text;
   }
