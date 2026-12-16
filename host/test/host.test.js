@@ -448,6 +448,12 @@ test('google: sign-in, reading every ticked calendar, and which events may be ch
   assert.deepEqual(dentist.edit, { calendarId: 'me@example.com', eventId: 'ev1', calendar: 'Mine', canEdit: true, repeats: false, startKey: '2026-12-16', endKey: '2026-12-16', startMin: 900, endMin: 960, reminders: [30] });
   assert.equal(days[1].events[0].edit.canEdit, false);
   assert.equal(days[1].events[0].edit.endKey, '2026-12-18');
+
+  // The link adds what Google held back, and does not repeat what it sent.
+  const ics = (uid, title) => `BEGIN:VEVENT\r\nUID:${uid}\r\nSUMMARY:${title}\r\nDTSTART:20261216T171500Z\r\nDTEND:20261216T181500Z\r\nEND:VEVENT\r\n`;
+  raw.events[0].iCalUID = 'same@google.com';
+  const merged = normalizeGoogle(raw, cfg, now, `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${ics('same@google.com', 'Dentist')}${ics('mail@google.com', 'Reservation')}END:VCALENDAR\r\n`);
+  assert.deepEqual(merged[0].events.map((e) => [e.title, Boolean(e.edit)]), [['Reservation', false], ['Dentist', true]]);
 });
 
 test('google: changes are checked before they are sent', async () => {

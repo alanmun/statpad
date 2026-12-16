@@ -75,8 +75,11 @@ export function plain(text, max) {
 // Parses calendar text and returns the events from today through the next two
 // weeks, repeating events expanded, sorted, grouped by day.
 export function parseCalendar(text, config, now = new Date()) {
-  const todayKey = dayKey(now, config.tz);
-  const lastKey = addDays(todayKey, WINDOW_DAYS);
+  return groupEvents(readCalendar(text, config, now), config, now);
+}
+
+// The events in calendar text, repeating ones expanded, not yet grouped.
+export function readCalendar(text, config, now = new Date()) {
   const windowEndMs = now.getTime() + (WINDOW_DAYS + 1) * 86400000;
 
   const root = new ICAL.Component(ICAL.parse(text));
@@ -120,7 +123,7 @@ export function parseCalendar(text, config, now = new Date()) {
     }
   }
 
-  return groupEvents(found, config, now);
+  return found;
 }
 
 // Sorts events and groups them by day, from today through the next two weeks.

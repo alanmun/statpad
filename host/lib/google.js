@@ -9,7 +9,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { plain, groupEvents } from './calendar.js';
+import { plain, groupEvents, readCalendar } from './calendar.js';
 import { addDays, clockLabel, dayKey, zonedParts } from './time.js';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -259,7 +259,7 @@ export function createGoogle(config, { fetchImpl = fetch, file = null } = {}) {
 
 // Turns what Google sent into the same day-by-day list the calendar link gives,
 // with the extra details needed to edit an event.
-export function normalizeGoogle(raw, config, now = new Date()) {
+export function normalizeGoogle(raw, config, now = new Date(), linkText = '') {
   const calendars = new Map(raw.calendars.map((c) => [c.id, c]));
   const found = [];
   for (const item of raw.events) {
@@ -278,6 +278,7 @@ export function normalizeGoogle(raw, config, now = new Date()) {
       startMin: 0,
       endMin: 0,
       uid: `${item.calendarId}/${item.id}`,
+      icalUid: item.iCalUID || '',
       where: plain(item.location, 160),
       notes: plain(item.description, 2000),
     };
@@ -317,6 +318,16 @@ export function normalizeGoogle(raw, config, now = new Date()) {
       reminders: rem.useDefault ? cal.defaultReminders.slice() : (rem.overrides || []).filter((r) => r.method === 'popup').map((r) => r.minutes),
     };
     found.push(e);
+  }
+  // Google keeps some events from everyone but the account they belong to,
+  // even on a shared calendar: reservations and tickets it picked up from that
+  // account's mail. The private calendar link still has them, so anything it
+  // lists that Google did not send is added, to look at but not to change.
+  if (linkText) {
+    const have = new Set(found.map((e) => e.icalUid));
+    for (const e of readCalendar(linkText, config, now)) {
+      if (!have.has(e.uid)) found.push(e);
+    }
   }
   return groupEvents(found, config, now);
 }

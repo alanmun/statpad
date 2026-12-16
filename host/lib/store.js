@@ -35,8 +35,16 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
 
   const loaders = {
     weather: () => fetchWeather(place(), fetchImpl),
-    calendar: () => {
-      if (google.connected()) return google.loadEvents();
+    calendar: async () => {
+      if (google.connected()) {
+        // The link is still read alongside, for the few events Google only
+        // shows to their owner. If it fails, Google's events are shown alone.
+        const [fromGoogle, linkText] = await Promise.all([
+          google.loadEvents(),
+          config.icsUrl ? fetchCalendarText(config, fetchImpl).catch(() => '') : '',
+        ]);
+        return { ...fromGoogle, linkText };
+      }
       return config.icsUrl ? fetchCalendarText(config, fetchImpl) : null;
     },
     alerts: () => fetchAlerts(place(), fetchImpl),
@@ -120,7 +128,7 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
     };
     try {
       if (fromGoogle) {
-        out.agenda = normalizeGoogle(raw, config, now);
+        out.agenda = normalizeGoogle(raw, config, now, raw.linkText);
       } else if (!google.connected()) {
         const text = config.icsUrl ? raw : sampleCalendarText(now);
         if (typeof text === 'string' && text) out.agenda = parseCalendar(text, config, now);
