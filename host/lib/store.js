@@ -73,10 +73,24 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
   function start() {
     const timers = Object.keys(sources).map((name) => {
       const t = setInterval(() => refresh(name), sources[name].every);
-      t.unref();
+      // Node only: do not keep the process alive for these alone.
+      if (t.unref) t.unref();
       return t;
     });
     return () => timers.forEach(clearInterval);
+  }
+
+  // For where timers cannot be trusted, such as a page nobody is looking at on
+  // the tablet: call this about once a minute and it refreshes whatever is due.
+  const lastTried = {};
+  async function refreshDue(now = Date.now()) {
+    const due = Object.keys(sources).filter((name) => now - (lastTried[name] || 0) >= sources[name].every);
+    for (const name of due) lastTried[name] = now;
+    await Promise.all(due.map(refresh));
+    // A source that failed is tried again at the next call, not a full interval
+    // later: at boot the first try usually comes before the wifi is up.
+    for (const name of due) if (sources[name].error) delete lastTried[name];
+    return due;
   }
 
   function status(name, now) {
@@ -227,5 +241,5 @@ export function createStore(config, { fetchImpl = fetch, log = console.log, loca
     return shelter ? { wake: true, reason: shelter.event, id: shelter.id } : { wake: false };
   }
 
-  return { refresh, refreshAll, start, snapshot, wake, sources, setLocation, forgetLocation, setSettings, search, changeEvent, google, finishGoogleConnect };
+  return { refresh, refreshAll, refreshDue, start, snapshot, wake, sources, setLocation, forgetLocation, setSettings, search, changeEvent, google, finishGoogleConnect };
 }

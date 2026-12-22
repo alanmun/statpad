@@ -1,8 +1,10 @@
 # Settings for the root script. provision.sh writes the real statpad.conf on
 # the tablet from this file plus the host address you give it.
 
-# The dashboard host. The only machine the tablet may talk to.
-HOST_IP=10.0.2.2
+# A dashboard host on another machine, for the emulator. Then it is the only
+# machine the tablet may talk to. Empty means the tablet is its own host, which
+# is the normal case: only https, name lookups and the time server may go out.
+HOST_IP=
 HOST_PORT=8787
 
 # One time server, by address so no name lookups are needed.
@@ -14,6 +16,11 @@ NTP_IP=162.159.200.1
 # camera processing may lag. The cap is lifted while the screen is on so touch
 # stays smooth. PLACEHOLDER until tested on the real tablet.
 CPU_CAP_KHZ=800000
+
+# Top processor speed while the screen is on, in kHz. 1400000 is what Samsung
+# shipped. The LineageOS kernel offers up to 1800000, an overclock, and the
+# tablet crashed at random while allowed to use it.
+CPU_FULL_KHZ=1400000
 
 # PROPOSED, not yet confirmed by Alan: full reboot once a week, at 4 am, only
 # while the screen is off. 1 is on, 0 is off.

@@ -3,11 +3,13 @@
 #
 # It owns everything that needs root, so the kiosk app itself can stay an
 # ordinary app:
-#   - firewall: the tablet may reach the dashboard host and one time server,
-#     nothing else, in or out
+#   - firewall: nothing may connect to the tablet. Going out, only https,
+#     name lookups and the time server are allowed. With a dashboard host on
+#     another machine (HOST_IP set), the tablet may reach that host and
+#     nothing else.
 #   - processor speed cap while the screen is off
 #   - self-healing: restart the app if it dies, restart Android's camera
-#     service when the app asks, bounce wifi when the host is unreachable
+#     service when the app asks, bounce wifi when it has dropped
 #   - optional weekly reboot
 #   - the navigation bar: off screen normally, back while the dashboard is left
 #
@@ -24,10 +26,11 @@ LOG=$DIR/root.log
 APP=dev.statpad.kiosk
 APP_FILES=/data/media/0/Android/data/$APP/files
 
-HOST_IP=10.0.2.2
+HOST_IP=
 HOST_PORT=8787
 NTP_IP=162.159.200.1
 CPU_CAP_KHZ=800000
+CPU_FULL_KHZ=1400000
 WEEKLY_REBOOT=1
 NAV_PX=0
 [ -f "$CONF" ] && . "$CONF"
@@ -57,8 +60,21 @@ firewall_apply() {
   iptables -N STATPAD_OUT
   iptables -A STATPAD_OUT -o lo -j ACCEPT
   iptables -A STATPAD_OUT -m state --state ESTABLISHED,RELATED -j ACCEPT
-  iptables -A STATPAD_OUT -p tcp -d "$HOST_IP" --dport "$HOST_PORT" -j ACCEPT
-  iptables -A STATPAD_OUT -p icmp -d "$HOST_IP" -j ACCEPT
+  if [ -n "$HOST_IP" ]; then
+    iptables -A STATPAD_OUT -p tcp -d "$HOST_IP" --dport "$HOST_PORT" -j ACCEPT
+    iptables -A STATPAD_OUT -p icmp -d "$HOST_IP" -j ACCEPT
+  else
+    # The tablet is its own host. The app fetches weather, calendar and alerts
+    # itself, so https and name lookups may go out.
+    #
+    # Not narrowed to the app with "-m owner --uid-owner". That was tried on
+    # 2026-12-22 during a run of crashes and dropped. The crashes were more
+    # likely the processor overclock (see docs/findings.md), so the rule was
+    # never proven guilty, but Alan does not want the extra lock-down anyway.
+    iptables -A STATPAD_OUT -p udp --dport 53 -j ACCEPT
+    iptables -A STATPAD_OUT -p tcp --dport 53 -j ACCEPT
+    iptables -A STATPAD_OUT -p tcp --dport 443 -j ACCEPT
+  fi
   iptables -A STATPAD_OUT -p udp -d "$NTP_IP" --dport 123 -j ACCEPT
   # Getting an address from the router.
   iptables -A STATPAD_OUT -p udp --dport 67:68 -j ACCEPT
@@ -87,7 +103,7 @@ firewall_apply() {
   ip6tables -I OUTPUT 1 -j STATPAD_OUT
   ip6tables -I INPUT 1 -j STATPAD_IN
 
-  log "firewall applied host=$HOST_IP:$HOST_PORT ntp=$NTP_IP"
+  log "firewall applied host=${HOST_IP:-none, https out} ntp=$NTP_IP"
 }
 
 # ---------- one-time system settings ----------
@@ -95,7 +111,8 @@ firewall_apply() {
 system_settings() {
   # Debugging over the network is turned off for good. USB debugging stays.
   if [ "$IS_EMULATOR" = "0" ]; then
-    setprop service.adb.tcp.port -1
+    # Setting it restarts adb, which looks like the cable being pulled. Only when needed.
+    [ "$(getprop service.adb.tcp.port)" = "-1" ] || setprop service.adb.tcp.port -1
     settings put global adb_wifi_enabled 0
   fi
   settings put global ntp_server "$NTP_IP"
@@ -122,8 +139,10 @@ cpu_apply() {
     if [ "$want" = "capped" ]; then
       echo "$CPU_CAP_KHZ" >"$f" 2>/dev/null
     else
+      # Never the kernel's own top step: on the Note 10.1 that is 1.8 GHz, an
+      # overclock of a 1.4 GHz chip, and the tablet crashed at random on it.
       max="$(cat "${f%scaling_max_freq}cpuinfo_max_freq" 2>/dev/null)"
-      [ -n "$max" ] && echo "$max" >"$f" 2>/dev/null
+      [ -n "$max" ] && [ "$max" -lt "$CPU_FULL_KHZ" ] && echo "$max" >"$f" 2>/dev/null || echo "$CPU_FULL_KHZ" >"$f" 2>/dev/null
     fi
   done
   CPU_STATE="$want"
@@ -184,14 +203,17 @@ heal_camera() {
 
 PING_FAILS=0
 heal_wifi() {
-  if ping -c 1 -W 3 "$HOST_IP" >/dev/null 2>&1; then
-    PING_FAILS=0
-    return
+  # With a host on another machine, wifi is working when that host answers.
+  # Otherwise it is working when the tablet holds an address on the network.
+  if [ -n "$HOST_IP" ]; then
+    ping -c 1 -W 3 "$HOST_IP" >/dev/null 2>&1 && { PING_FAILS=0; return; }
+  else
+    ip -4 addr show wlan0 2>/dev/null | grep -q "inet " && { PING_FAILS=0; return; }
   fi
   PING_FAILS=$((PING_FAILS + 1))
   # Four misses in a row is two minutes. Then again every ten minutes.
   if [ "$PING_FAILS" -eq 4 ] || [ $((PING_FAILS % 20)) -eq 0 ]; then
-    log "host unreachable $PING_FAILS times, switching wifi off and on"
+    log "wifi looks down, $PING_FAILS checks in a row, switching it off and on"
     svc wifi disable
     sleep 5
     svc wifi enable
@@ -221,7 +243,7 @@ case "$1" in
     ;;
 esac
 
-log "start emulator=$IS_EMULATOR"
+log "start emulator=$IS_EMULATOR cpu_max_found=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq 2>/dev/null)"
 firewall_apply
 system_settings
 [ "$1" = "once" ] && exit 0

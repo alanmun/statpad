@@ -14,10 +14,19 @@ class Settings(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("statpad", Context.MODE_PRIVATE)
 
-    /** Address of the dashboard host. The only server the app ever contacts. */
+    /**
+     * Address of a dashboard host on another machine, or empty when the tablet
+     * is its own host, which is the normal case.
+     */
     var dashboardUrl: String
         get() = prefs.getString("dashboardUrl", null) ?: BuildConfig.DEFAULT_DASHBOARD_URL
         set(value) = prefs.edit().putString("dashboardUrl", value).apply()
+
+    /** True when the page and its data come from inside the app. */
+    val standalone get() = dashboardUrl.isEmpty()
+
+    /** Where the page is loaded from. */
+    val pageUrl get() = if (standalone) "${LocalHost.ORIGIN}/" else dashboardUrl
 
     /** How long the screen stays on after the last sign of presence. */
     val holdMinutes get() = int("holdMinutes")
@@ -45,7 +54,6 @@ class Settings(context: Context) {
     val restartHour get() = int("restartHour")
 
     /** Height of the navigation bar that is pushed off screen, set by tablet/provision.sh. */
-    val navBarPx get() = int("navBarPx")
 
     /** How far the camera watchdog had climbed when the app last stopped. */
     var watchdogStage: Int
@@ -77,7 +85,6 @@ class Settings(context: Context) {
             "quietStartMin" to Spec(-1, -1, 1439),
             "quietEndMin" to Spec(-1, -1, 1439),
             "restartHour" to Spec(4, 0, 23),
-            "navBarPx" to Spec(0, 0, 200),
         )
 
         /** The settings the dashboard page is allowed to change from its drawer. */

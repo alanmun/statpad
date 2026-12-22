@@ -62,6 +62,7 @@ class KioskService : Service(), SensorEventListener {
     private var sampler: CameraSampler? = null
     private var bumpListening = false
     private var lastHeartbeat = 0L
+    private var lastHostTick = 0L
     private var lastTempLog = 0L
     private var lastAlertPoll = 0L
     private var lastAlertId = ""
@@ -112,6 +113,9 @@ class KioskService : Service(), SensorEventListener {
 
         EventLog.write("start", "version=${BuildConfig.VERSION_NAME} screen=${if (power.isInteractive) "on" else "off"} watchdog_stage=${watchdog.stage}")
         instance = this
+        // The tablet is normally its own host. It runs here, in the part of
+        // the app that never stops, so data stays fresh while the screen is off.
+        if (settings.standalone) LocalHost.start(this)
         // A restart of the app always ends up on the dashboard.
         Maintenance.exit(this, "app-start")
         handler.post {
@@ -319,6 +323,10 @@ class KioskService : Service(), SensorEventListener {
             // The root script restarts the app if this file stops being updated.
             try { File(EventLog.dir(), "heartbeat").writeText("${System.currentTimeMillis() / 1000}\n") } catch (_: Exception) {}
         }
+        if (now - lastHostTick >= 60_000) {
+            lastHostTick = now
+            if (settings.standalone) LocalHost.tick()
+        }
         if (now - lastTempLog >= 5 * 60_000 || lastTempLog == 0L) {
             lastTempLog = now
             logBattery()
@@ -342,14 +350,18 @@ class KioskService : Service(), SensorEventListener {
     }
 
     private fun pollAlert() {
+        val standalone = settings.standalone
         val base = settings.dashboardUrl
         network.execute {
             try {
-                val conn = URL(URL(base), "api/wake").openConnection() as HttpURLConnection
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                conn.disconnect()
+                val body = if (standalone) {
+                    LocalHost.request("GET", "/api/wake").body
+                } else {
+                    val conn = URL(URL(base), "api/wake").openConnection() as HttpURLConnection
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    conn.inputStream.bufferedReader().use { it.readText() }.also { conn.disconnect() }
+                }
                 val json = JSONObject(body)
                 val id = json.optString("id")
                 if (json.optBoolean("wake") && id != lastAlertId) {

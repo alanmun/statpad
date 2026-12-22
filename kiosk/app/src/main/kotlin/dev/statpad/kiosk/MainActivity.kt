@@ -5,12 +5,15 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -269,11 +272,12 @@ class MainActivity : Activity() {
     fun loadDashboard() {
         ui.removeCallbacks(retryTask)
         pageFailed = false
-        web?.loadUrl(settings.dashboardUrl)
+        if (settings.standalone) LocalHost.start(this)
+        web?.loadUrl(settings.pageUrl)
     }
 
     private fun sameOrigin(uri: Uri): Boolean {
-        val home = Uri.parse(settings.dashboardUrl)
+        val home = Uri.parse(settings.pageUrl)
         return uri.scheme == home.scheme && uri.host == home.host && uri.port == home.port
     }
 
@@ -286,6 +290,20 @@ class MainActivity : Activity() {
         retryMs = (retryMs * 2).coerceAtMost(MAX_RETRY_MS)
     }
 
+    /** One file of the dashboard page, from inside the app. */
+    private fun pageFile(url: Uri): WebResourceResponse {
+        val path = (url.path ?: "/").trimStart('/').ifEmpty { "index.html" }
+        val type = PAGE_TYPES[path.substringAfterLast('.', "")]
+        if (type != null && !path.contains("..")) {
+            try {
+                return WebResourceResponse(type, if (type.startsWith("text/")) "utf-8" else null, 200, "OK", PAGE_HEADERS, assets.open("public/$path"))
+            } catch (_: Exception) {
+                // Falls through to "not found".
+            }
+        }
+        return WebResourceResponse("text/plain", "utf-8", 404, "Not found", PAGE_HEADERS, "".byteInputStream())
+    }
+
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             // Never navigate away from the dashboard.
@@ -294,7 +312,8 @@ class MainActivity : Activity() {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url
-            if (url.scheme == "data" || sameOrigin(url)) return null
+            if (url.scheme == "data") return null
+            if (sameOrigin(url)) return if (settings.standalone) pageFile(url) else null
             val host = url.host ?: "?"
             if (synchronized(blockedHosts) { blockedHosts.add(host) }) {
                 EventLog.write("page", "blocked request to $host")
@@ -331,6 +350,15 @@ class MainActivity : Activity() {
             if (Brightness.allowed(this@MainActivity)) {
                 out.put("brightness", Brightness.percent(this@MainActivity))
                 out.put("brightnessAuto", if (Brightness.auto(this@MainActivity)) 1 else 0)
+            }
+            val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (battery != null) {
+                val level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                if (level >= 0 && scale > 0) {
+                    out.put("battery", level * 100 / scale)
+                    out.put("batteryPlugged", if (battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) 1 else 0)
+                }
             }
             return out.toString()
         }
@@ -377,6 +405,26 @@ class MainActivity : Activity() {
             EventLog.write("page", "ready ${info.take(80)}")
         }
 
+        /** True when the page's data comes from inside the app, through [api]. */
+        @JavascriptInterface
+        fun local(): Boolean = settings.standalone
+
+        /**
+         * One data request from the page, answered by the host inside the app.
+         * The answer comes back through window.statpad.apiDone.
+         */
+        @JavascriptInterface
+        fun api(id: Int, method: String, target: String, body: String) {
+            LocalHost.requestAsync(method, "/" + target.trimStart('/'), body) { answer ->
+                runOnUiThread {
+                    web?.evaluateJavascript(
+                        "window.statpad&&window.statpad.apiDone&&window.statpad.apiDone($id,${answer.status},${JSONObject.quote(answer.body)})",
+                        null,
+                    )
+                }
+            }
+        }
+
         /** A short line from the page for the log. */
         @JavascriptInterface
         fun note(text: String) {
@@ -393,6 +441,26 @@ class MainActivity : Activity() {
     companion object {
         private const val FIRST_RETRY_MS = 5_000L
         private const val MAX_RETRY_MS = 60_000L
+        private val PAGE_TYPES = mapOf(
+            "html" to "text/html",
+            "js" to "text/javascript",
+            "css" to "text/css",
+            "svg" to "image/svg+xml",
+            "png" to "image/png",
+            "woff2" to "font/woff2",
+            "json" to "application/json",
+        )
+
+        // The same limits the host on a PC sends: the page may load from its
+        // own address and nowhere else.
+        private val PAGE_HEADERS = mapOf(
+            "Content-Security-Policy" to
+                "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+            "X-Content-Type-Options" to "nosniff",
+            "Referrer-Policy" to "no-referrer",
+            "Cache-Control" to "no-cache",
+        )
+
         private const val WAITING_PAGE =
             "<html><body style=\"background:#000;color:#888;font:40px sans-serif;display:flex;align-items:center;justify-content:center;height:100%;margin:0\">" +
                 "Waiting for the dashboard host</body></html>"

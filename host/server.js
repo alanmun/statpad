@@ -7,6 +7,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './lib/config.js';
+import { handleApi } from './lib/routes.js';
 import { createStore } from './lib/store.js';
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
@@ -80,49 +81,16 @@ async function sendFile(res, urlPath) {
 
 export function createServer(store) {
   return http.createServer(async (req, res) => {
-    if (req.method === 'POST' && req.url === '/api/location') {
-      // The page may change two things on the host: the weather location and
-      // the saved settings.
+    let body = '';
+    if (req.method === 'POST') {
       try {
-        const loc = await store.setLocation(JSON.parse(await readBody(req)));
-        if (!loc) return sendJson(res, { error: 'That is not a usable location.' }, 400);
-        return sendJson(res, store.snapshot());
+        body = await readBody(req);
       } catch {
         return sendJson(res, { error: 'Could not read that request.' }, 400);
       }
     }
-    if (req.method === 'POST' && req.url === '/api/location/forget') {
-      try {
-        const what = await store.forgetLocation(JSON.parse(await readBody(req)));
-        if (!what) return sendJson(res, { error: 'That location could not be removed.' }, 400);
-        return sendJson(res, store.snapshot());
-      } catch {
-        return sendJson(res, { error: 'Could not read that request.' }, 400);
-      }
-    }
-    if (req.method === 'POST' && req.url === '/api/settings') {
-      try {
-        await store.setSettings(JSON.parse(await readBody(req)));
-        return sendJson(res, store.snapshot());
-      } catch {
-        return sendJson(res, { error: 'Could not read that request.' }, 400);
-      }
-    }
-    const change = { '/api/event': 'create', '/api/event/update': 'update', '/api/event/delete': 'delete' }[req.url];
-    if (req.method === 'POST' && change) {
-      let input;
-      try {
-        input = JSON.parse(await readBody(req));
-      } catch {
-        return sendJson(res, { error: 'Could not read that request.' }, 400);
-      }
-      try {
-        if (!(await store.changeEvent(change, input))) return sendJson(res, { error: 'That change is not allowed.' }, 400);
-        return sendJson(res, store.snapshot());
-      } catch (err) {
-        return sendJson(res, { error: err.message }, 502);
-      }
-    }
+    const answer = await handleApi(store, req.method, req.url, body);
+    if (answer) return sendJson(res, answer.body, answer.status);
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       res.writeHead(405, SECURITY_HEADERS).end();
       return;
@@ -134,8 +102,6 @@ export function createServer(store) {
       res.writeHead(400, SECURITY_HEADERS).end();
       return;
     }
-    if (urlPath === '/api/dashboard') return sendJson(res, store.snapshot());
-    if (urlPath === '/api/wake') return sendJson(res, store.wake());
     if (urlPath === '/api/google/connect' || urlPath === '/api/google/callback') {
       // The Google sign-in is done in a browser on the host machine itself.
       // Nothing else on the network, the tablet included, can start or finish it.
@@ -152,14 +118,6 @@ export function createServer(store) {
         return say(200, 'statpad is connected to Google Calendar. You can close this tab.');
       } catch (err) {
         return say(400, err.message);
-      }
-    }
-    if (urlPath === '/api/locations/search') {
-      const q = new URL(req.url, 'http://host').searchParams.get('q') || '';
-      try {
-        return sendJson(res, { results: await store.search(q) });
-      } catch (err) {
-        return sendJson(res, { results: [], error: 'Place lookup is unavailable right now.' });
       }
     }
     if (await sendFile(res, urlPath)) return;

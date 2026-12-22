@@ -4,12 +4,18 @@
 # the navigation bar, disables unused apps and installs the root script.
 # Safe to run again after any change.
 #
-# Usage: tablet/provision.sh <dashboard host address> [port] [adb serial]
+# Usage: tablet/provision.sh [dashboard host address] [port] [adb serial]
+#   tablet:   tablet/provision.sh
+#             The tablet is its own host. The page and the code that fetches
+#             its data are inside the app, and no other machine is needed.
+#             The calendar link and the Google sign-in are copied over from
+#             host/.env and host/data/google.json when those exist.
 #   emulator: tablet/provision.sh 10.0.2.2 8787 emulator-5554
-#   tablet:   tablet/provision.sh 192.168.1.50
+#             A host on another machine serves the dashboard.
 set -euo pipefail
 
-HOST_IP="${1:?Give the dashboard host address, for example 192.168.1.50}"
+HOST_IP="${1:-}"
+[ "$HOST_IP" = "local" ] && HOST_IP=""
 HOST_PORT="${2:-8787}"
 SERIAL="${3:-}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -25,10 +31,8 @@ step() { echo "== $*"; }
 step "Installing the kiosk app"
 adb_ install -r "$APK" >/dev/null
 sh_ pm grant "$APP" android.permission.CAMERA
-# Brightness from the settings drawer, and bringing the navigation bar back
-# when the dashboard is left with the volume keys.
+# Brightness from the settings drawer.
 sh_ appops set "$APP" WRITE_SETTINGS allow
-sh_ pm grant "$APP" android.permission.WRITE_SECURE_SETTINGS
 
 step "Making it device owner (lets it turn the screen fully off and pin itself)"
 # Only possible while the tablet has no accounts, which is the plan anyway.
@@ -70,9 +74,8 @@ else
   NAV_PX="${NAV_PX:-0}"
   echo "   no navigation bar found, nothing to do (remembered height: $NAV_PX px)"
 fi
-# The app and the root script bring the bar back while the dashboard is left
-# with the volume keys, and push it off again afterwards.
-[ "$NAV_PX" -gt 0 ] && sh_ am broadcast -n "$APP/.ConfigReceiver" --es key navBarPx --es value "$NAV_PX" >/dev/null
+# The root script brings the bar back while the dashboard is left with the
+# volume keys, and pushes it off again afterwards. It gets the height below.
 
 step "Disabling unused apps (disabled, never deleted)"
 for pkg in \
@@ -87,16 +90,53 @@ for pkg in \
   fi
 done
 
-step "Pointing the app at the dashboard host"
-sh_ am broadcast -n "$APP/.ConfigReceiver" --es key dashboardUrl --es value "http://$HOST_IP:$HOST_PORT/" >/dev/null
+if [ -n "$HOST_IP" ]; then
+  step "Pointing the app at the dashboard host"
+  sh_ am broadcast -n "$APP/.ConfigReceiver" --es key dashboardUrl --es value "http://$HOST_IP:$HOST_PORT/" >/dev/null
+else
+  step "Making the tablet its own host"
+  # The same settings the host on a PC reads from host/.env, as one small file
+  # in the app's private storage. Secrets stay out of anything another app can read.
+  ENV_FILE="$HERE/../host/.env"
+  GOOGLE_FILE="$HERE/../host/data/google.json"
+  JSON="$(mktemp)"
+  python3 - "$ENV_FILE" >"$JSON" <<'PY'
+import json, os, sys
+out = {}
+if os.path.exists(sys.argv[1]):
+    for line in open(sys.argv[1]):
+        line = line.strip()
+        if line and not line.startswith('#') and '=' in line:
+            key, value = line.split('=', 1)
+            if key.startswith('STATPAD_') and value.strip():
+                out[key.strip()] = value.strip().strip('"').strip("'")
+# The PC's own address settings mean nothing on the tablet.
+for key in ('STATPAD_BIND', 'STATPAD_DATA_DIR'):
+    out.pop(key, None)
+print(json.dumps(out))
+PY
+  # umask: only the app itself may read these.
+  sh_ "run-as $APP sh -c 'umask 077; mkdir -p files/data && cat > files/data/config.json && chmod 700 files/data && chmod 600 files/data/config.json'" <"$JSON"
+  if [ "$(sh_ "run-as $APP cat files/data/config.json" | tr -d '\r' | md5sum)" != "$(md5sum <"$JSON")" ]; then
+    echo "   the settings did NOT arrive intact on the tablet. Stopping." >&2
+    rm -f "$JSON"
+    exit 1
+  fi
+  rm -f "$JSON"
+  echo "   settings copied ($( [ -f "$ENV_FILE" ] && echo "from host/.env" || echo "none set, placeholders will show" ))"
+  if [ -f "$GOOGLE_FILE" ]; then
+    sh_ "run-as $APP sh -c 'umask 077; cat > files/data/google.json && chmod 600 files/data/google.json'" <"$GOOGLE_FILE"
+    echo "   Google sign-in copied"
+  fi
+  sh_ am broadcast -n "$APP/.ConfigReceiver" --es key dashboardUrl --es value local >/dev/null
+fi
 
 step "Installing the root script"
 CONF="$(mktemp)"
+INSTALL="$(mktemp)"
 sed -e "s/^HOST_IP=.*/HOST_IP=$HOST_IP/" -e "s/^HOST_PORT=.*/HOST_PORT=$HOST_PORT/" "$HERE/statpad.conf.example" >"$CONF"
 echo "NAV_PX=$NAV_PX" >>"$CONF"
-adb_ push "$HERE/statpad-root.sh" /data/local/tmp/statpad-root.sh >/dev/null 2>&1
-adb_ push "$CONF" /data/local/tmp/statpad.conf >/dev/null 2>&1
-cat >"$CONF" <<'INSTALL'
+cat >"$INSTALL" <<'INSTALL'
 mkdir -p /data/local/statpad
 cp /data/local/tmp/statpad-root.sh /data/local/tmp/statpad.conf /data/local/statpad/
 chmod 700 /data/local/statpad/statpad-root.sh
@@ -113,8 +153,19 @@ pkill -f statpad-root.sh
 nohup /data/local/statpad/statpad-root.sh >/dev/null 2>&1 &
 echo "   started"
 INSTALL
-adb_ push "$CONF" /data/local/tmp/statpad-install.sh >/dev/null 2>&1
-rm -f "$CONF"
+# Each file is checked after the copy. A copy that quietly failed once left an
+# old script running while everything reported success.
+push_checked() {
+  adb_ push "$1" "$2" >/dev/null 2>&1 || true
+  if [ "$(sh_ md5sum "$2" | cut -d' ' -f1)" != "$(md5sum "$1" | cut -d' ' -f1)" ]; then
+    echo "   $2 did NOT arrive intact on the tablet. Stopping." >&2
+    exit 1
+  fi
+}
+push_checked "$HERE/statpad-root.sh" /data/local/tmp/statpad-root.sh
+push_checked "$CONF" /data/local/tmp/statpad.conf
+push_checked "$INSTALL" /data/local/tmp/statpad-install.sh
+rm -f "$CONF" "$INSTALL"
 # Two flavors of "su" exist: Magisk's takes -c, the plain Android one takes a user id.
 if sh_ "su -c id" 2>/dev/null | grep -q "uid=0"; then
   sh_ "su -c 'sh /data/local/tmp/statpad-install.sh'"
@@ -125,5 +176,8 @@ else
 fi
 
 step "Starting the dashboard"
+# Ended first, so the app reads the settings and the host address again.
+sh_ "su -c 'kill \$(pidof $APP)'" >/dev/null 2>&1 || true
+sleep 2
 sh_ am start -n "$APP/.MainActivity" >/dev/null
 echo "Done."

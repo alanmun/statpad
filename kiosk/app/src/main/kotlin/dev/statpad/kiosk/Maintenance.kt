@@ -38,7 +38,7 @@ object Maintenance {
         try { flag()?.writeText("${System.currentTimeMillis() / 1000}\n") } catch (_: Exception) {}
         KioskService.maintenanceChanged(true)
         setHome(activity, launcher)
-        navigationBar(activity, true)
+        // The root script sees the flag file and brings the navigation bar back.
         // The dashboard turns the screen off by itself. Out here Android's own
         // timeout does it, and 30 seconds is too short to change a setting in.
         if (Brightness.allowed(activity)) Sys.putInt(activity.contentResolver, Sys.SCREEN_OFF_TIMEOUT, OUT_TIMEOUT_MS)
@@ -56,7 +56,6 @@ object Maintenance {
         setHome(context, ComponentName(context, MainActivity::class.java))
         if (!was) return
         EventLog.write("maintenance", "exit why=$why")
-        navigationBar(context, false)
         if (Brightness.allowed(context)) Sys.putInt(context.contentResolver, Sys.SCREEN_OFF_TIMEOUT, IN_TIMEOUT_MS)
         KioskService.maintenanceChanged(false)
     }
@@ -86,24 +85,5 @@ object Maintenance {
         } catch (e: Exception) {
             EventLog.write("warn", "could not set home app: ${e.message}")
         }
-    }
-
-    /**
-     * The navigation bar is normally pushed off the screen edge. This asks
-     * Android to bring it back or push it off again. It needs a permission
-     * that tablet/provision.sh grants. Should it not work, the root script
-     * does the same within a few seconds, going by the flag file.
-     */
-    private fun navigationBar(context: Context, show: Boolean) {
-        val px = Settings(context).navBarPx
-        val command = if (show || px <= 0) "wm overscan reset" else "wm overscan 0,-$px,0,-$px"
-        Thread {
-            try {
-                val exit = Runtime.getRuntime().exec(arrayOf("sh", "-c", command)).waitFor()
-                if (exit != 0) EventLog.write("maintenance", "navigation bar left to the root script (exit $exit)")
-            } catch (e: Exception) {
-                EventLog.write("maintenance", "navigation bar left to the root script (${e.message})")
-            }
-        }.start()
     }
 }

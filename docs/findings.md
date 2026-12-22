@@ -107,3 +107,43 @@ Still to check: wifi, front camera, light sensor dimming, microphone, clock sync
 | Navigation bar | Pushed 48 px off screen |
 
 Still to check: motion wake, bump wake, true screen off, light sensor dimming, clock sync, surviving a reboot, upside down, the hour-long supervised run.
+
+## The tablet as its own host, 22 December 2026
+
+The host now runs inside the app (see the handoff doc). `tablet/provision.sh` with no address sets this up.
+
+| Checked | Result |
+| --- | --- |
+| Host starts inside the app | Yes: "host ready" in the log about three seconds after the app starts |
+| Tablet fetches its own weather | Yes, with the PC out of the picture |
+| Motion wake on the real camera | Works |
+| Volume up and down together | Leaves to Android's home screen, lock released, navigation bar back within a second. Tested with simulated key presses, not yet by hand |
+| Returning by starting statpad | Locked again, home app set back, navigation bar pushed off |
+| Restart with nothing plugged into a PC's host | Comes up by itself: root script about 15 seconds after power-on, app and data about a minute after |
+
+Still to check by hand or over time: the brightness slider and Auto, the battery line in settings, bump wake, true screen off, light sensor dimming, clock sync, upside down, the hour-long supervised run.
+
+### The crashes: the processor was overclocked
+
+In this mode the tablet kept crashing: three restarts in a row about a minute after boot, one frozen screen (the app and the system interface both stuck waiting for the display service, until Android's watchdog killed the system process), and one more restart 214 seconds after a boot. The kernel's crash records (`/proc/last_kmsg`) showed a processor core jumping to a nonsense address while idle. In the last one the address differed from the correct one by two flipped bits, which is what hardware pushed past its limits looks like, not a software bug.
+
+Cause, most likely: the root script lifted the speed cap to "the highest the kernel offers" whenever the screen was on. On this kernel that is 1.8 GHz, on a chip Samsung ran at 1.4 GHz. The speed log showed the processor spending most of its time there. LineageOS by itself starts at 1.6 GHz, also above stock.
+
+Fix: the root script now holds the top speed at 1.4 GHz with the screen on (`CPU_FULL_KHZ`). After that it restarted cleanly, came up by itself with data, and ran 12 minutes without trouble, never above 1.4 GHz. That is encouraging but not proof: it once ran 13 minutes at the higher speed too. The hour-long supervised run is the real test.
+
+Two things were blamed before this was found, on timing alone, and are probably innocent:
+
+- A firewall rule limited to the kiosk app (`iptables -m owner --uid-owner`). It was removed during the crash loop and the tablet then stayed up for 13 minutes, but it had also been active for four minutes without a crash. It stays out because Alan does not want that lock-down, not because it is proven harmful.
+- The second, hidden web view, for the frozen screen.
+
+If crashes come back at 1.4 GHz, look next at the 12-year-old battery sagging under load.
+
+### Smaller lessons
+
+- A crash while the app was being installed made Android forget the app entirely. Running `provision.sh` again restored it.
+- `provision.sh` once reported success while its copy of the root script had quietly failed, leaving the old script running. It now checks every file it copies and stops if one differs.
+- The root script used to set the adb network port on every start, which restarts adb and looks like the cable being pulled. It now only sets it when it differs.
+- An app cannot run `wm overscan`, even with the secure-settings permission granted. Only the root script can move the navigation bar.
+- Magisk 31.1 no longer asks on screen when something requests root. Access is granted ahead of time in its Superuser tab.
+- After power-on the root script starts about 15 seconds after power-on and the app about a minute after.
+- The first data fetch after a boot fails, because the app starts before wifi is up. The host retries a failed source at the next tick, and the app ticks when the network appears.

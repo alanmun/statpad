@@ -9,10 +9,10 @@ An always-on shelf dashboard (calendar and weather) for a 2012 Samsung Galaxy No
 
 | Folder | What it is |
 | --- | --- |
-| `host/` | Small Node server. Serves the dashboard page and fetches weather, calendar and alerts for it, so the tablet never contacts a third party. |
+| `host/` | Fetches weather, calendar and alerts and answers the page. On the tablet this code runs inside the app (`host/tablet/` adapts it). On a PC it is a small Node server, for the emulator and for working on the page. |
 | `host/public/` | The dashboard page itself. Plain HTML, CSS and JavaScript, no build step. |
 | `kiosk/` | The Android app. Shows the page full screen, wakes the screen on camera motion or a bump, recovers from faults, writes the log. |
-| `tablet/` | `provision.sh` sets a tablet up over USB. `statpad-root.sh` is the root script: firewall, CPU cap, self-healing. |
+| `tablet/` | `provision.sh` sets a tablet up over USB. `statpad-root.sh` is the root script: firewall, CPU cap, self-healing, navigation bar. |
 | `emulator/` | Scripts for a headless Android 9 virtual tablet to develop against. |
 | `tools/` | Layout self-check, the boil and emoji font builders, and installers for the Android SDK and the Google Cloud CLI. |
 
@@ -42,8 +42,12 @@ tablet/provision.sh 10.0.2.2 8787 emulator-5554
 Real tablet, once flashed and plugged in over USB:
 
 ```sh
-tablet/provision.sh <address of the machine running the host>
+(cd host && npm install)
+(cd kiosk && ./gradlew assembleDebug)
+tablet/provision.sh
 ```
+
+After that the tablet needs only wifi. The page and the host code are inside the app, and no PC is involved. `provision.sh` copies the settings in `host/.env` (calendar link, units, time zone) and the Google sign-in in `host/data/google.json` to the tablet when they exist. Run it again after changing either.
 
 Read the log, which records every wake, sleep, watchdog step, swallowed tap, battery temperature and touch frame rate:
 
@@ -59,7 +63,9 @@ adb shell am broadcast -n dev.statpad.kiosk/.ConfigReceiver --es key holdMinutes
 
 Leave the dashboard to change something in Android by hand: press volume up and volume down together. Android's own home screen shows, with its navigation bar. Tap statpad there to go back. Turning the screen off also goes back.
 
-Settings: `holdMinutes`, `tapGuardMs`, `sampleMs`, `cameraHeldOpen`, `cameraEnabled`, `bumpEnabled`, `quietStartMin`, `quietEndMin`, `restartHour`, `dashboardUrl`.
+Settings: `holdMinutes`, `tapGuardMs`, `sampleMs`, `cameraHeldOpen`, `cameraEnabled`, `bumpEnabled`, `quietStartMin`, `quietEndMin`, `restartHour`, `dashboardUrl` (`local` for the host inside the app, or the address of a host on another machine).
+
+The settings drawer on the dashboard has the brightness slider and, at the very bottom, the battery level.
 
 Check the page layout at the tablet's resolution without looking at it:
 

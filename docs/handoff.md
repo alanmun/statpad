@@ -7,7 +7,7 @@ Dec 15, 2026 · @Alan
 An old Samsung tablet is becoming an always-on shelf dashboard that shows calendar and weather. This doc records every decision so far, so an agent with USB access to the tablet from Alan's PC can build it.
 
 - Owner: Alan. He rents, prefers reusing hardware over buying new, and wants nothing he has to maintain by hand.
-- Current state: the tablet powers on with its original battery on stock Android. Nothing is flashed or built yet.
+- Current state (2026-12-22): the tablet is flashed (LineageOS 16.0, TWRP, Magisk) and runs the dashboard by itself, with no other machine involved. It still has its original battery. See [findings.md](findings.md) for what has been checked.
 - Status labels: **Decided** means settled with Alan. **Proposed** means recommended but not confirmed by him. **Open** means unknown.
 - Companion files Alan holds: the UI spec v1.0 text and three rough mockups (`01-sketch-hourly-expanded.png`, `02-pixel-theme.png`, `03-state-exploration.png`). Ask him for them. Where this doc and the spec differ, this doc is newer.
 - The agent builds custom software. No paid kiosk app is used.
@@ -46,7 +46,7 @@ Decided:
 - Replacement part is SP3676B1A. Alan's pick is the NewPower99 GT-N8013 kit, about $40, with tools and a one-year guarantee. Generic packs run $15 to $25.
 - Do not buy packs sold as genuine Samsung OEM. They are old stock with the same age problem.
 - The tablet runs on mains power from a wall outlet. Reuse the original 30-pin cable and 2 A charger if they stay cool.
-- Hold the charge between about 40% and 80% instead of sitting at 100%. First choice is a root script, if the kernel exposes a charging switch. Fallback is a smart plug, about $10.
+- Hold the charge between about 40% and 80% instead of sitting at 100%. First choice is a root script, if the kernel exposes a charging switch. Fallback is a smart plug, about $10. The kernel has no such switch (see findings), so it is the smart plug. Open: what switches the plug, now that the tablet is its own host and there is no always-on machine.
 - Recycle the old pack at a battery or e-waste drop-off. Never bin it.
 - Check for swelling about once a month: lay the tablet face down on a flat table and see if it rocks.
 
@@ -92,9 +92,10 @@ Decided:
 - Disable unused system apps such as email, gallery, music and the stock browser. Disable, never delete, so a mistake cannot cause a boot loop. Flashing already removes the Samsung bloat.
 - Bluetooth off.
 - Cap the processor's top speed and let unused cores switch off, to cut heat. Set a cap and test. Do not pin it to the lowest speed, or camera processing may lag.
+- Never let the processor run above 1.4 GHz, the speed Samsung shipped. The LineageOS kernel offers 1.6 GHz by default and 1.8 GHz at most, and the tablet crashed at random at 1.8 GHz (see findings). The root script holds it at 1.4 GHz with the screen on and 0.8 GHz with it off.
 - Self-healing: boot when power is connected, restart the kiosk app if it dies, come back correctly after a reboot, recover when wifi drops.
 - Remove the Android system navigation bar entirely, so the bottom-edge swipe in the UI does not fight the system gesture.
-- A way out for changing Android settings by hand (Alan, 2026-12-22): volume up and volume down pressed together leave the dashboard for Android's own home screen, with the navigation bar back. Tapping statpad there returns. Turning the screen off or restarting the tablet also returns, so it cannot be left out by accident.
+- A way out for changing Android settings by hand (Alan, 2026-12-22): volume up and volume down pressed together leave the dashboard for Android's own home screen, with the navigation bar back (the root script does that part, an app is not allowed to). Tapping statpad there returns. Turning the screen off or restarting the tablet also returns, so it cannot be left out by accident.
 
 Proposed:
 
@@ -104,27 +105,33 @@ Limits to keep in mind: root cannot fix a flaky camera driver and cannot patch t
 
 ## Network and security
 
-The tablet cannot be made secure, so it is isolated instead. It may reach only the dashboard host and a time server, which makes a compromise close to useless to an attacker.
+The tablet works by itself. It needs wifi and nothing else: no PC, no server (Alan, 2026-12-22: "this should work independently of a PC"). This replaces the earlier plan, where a host on another machine fetched the data and the tablet was firewalled down to that one address.
 
 Decided:
 
-- The tablet loads one page that Alan controls. No general browsing, no other apps, no accounts on the device.
-- The dashboard host fetches weather and calendar data. The tablet never calls those services itself. Verify the page in the browser makes no direct third-party requests.
-- Firewall rules on the tablet, set by the root script: allow the dashboard host and a time server, block everything else in and out.
+- The tablet fetches its own weather, alerts and calendar. The code that does it runs inside the kiosk app.
+- The app itself only ever contacts a fixed list of addresses: Open-Meteo (weather and place search), the US National Weather Service, Google (calendar changes) and the address of the calendar link. The dashboard page still makes no network requests of its own. It asks the app.
+- Firewall rules on the tablet, set by the root script: out, only name lookups, HTTPS, the time server and wifi setup. In, nothing. Other machines on the wifi cannot connect to the tablet.
+- The firewall allows HTTPS for the whole tablet, not for the app alone. A rule limited to the app was tried and dropped during a run of crashes. It was probably not the cause (see findings), but Alan does not want that extra lock-down, so it stays out.
 - Time sync must stay allowed. Without it the clock drifts and the nightly restart time slides.
-- The calendar link is a secret. It lives in an environment variable on the host and never goes in git.
-- Any credentials, now or later, live on the host. The tablet never holds a Google login.
+- The calendar link and the Google sign-in are secrets. They never go in git. They live in `host/.env` and `host/data/google.json` on the PC, and `tablet/provision.sh` copies them into the app's private storage on the tablet.
+- The Google sign-in itself is done on a PC (it needs a browser and a local address to return to), then copied over. Nobody signs in to Google on the tablet, and it has no Google apps.
+- Only statpad and stock LineageOS are on the tablet. No general browsing, no other apps.
 
-Stronger options, depending on the router (model is open):
+Alan accepts the remaining risk: the tablet holds a calendar link and one Google token that can read and change his calendar, on a device that cannot be patched. He does not consider theft or a targeted attack realistic. Do not add isolation that costs convenience without asking him.
 
-- A router with per-device firewall rules can enforce the same block from outside the tablet. That is stronger, since a fully compromised tablet could remove its own rules.
-- With a basic router, the fallback is guest wifi plus a cloud-hosted dashboard, so the tablet has internet but cannot see Alan's other devices.
-
-The realistic risk is the tablet being used as a foothold to reach other devices, or its camera and microphone. There is no data on it worth stealing.
+A host on another machine is still supported, for the emulator and for working on the page: give `tablet/provision.sh` an address and the app loads the page from there, and the firewall then allows only that address.
 
 ## Software architecture
 
-There are three pieces: a small custom Android kiosk app on the tablet, a dashboard web page it displays, and a host that serves the page and fetches the data.
+There are three pieces: a small custom Android kiosk app on the tablet, a dashboard web page it displays, and the host code that fetches the data and answers the page. On the tablet all three are inside the app.
+
+Host inside the app, decided (2026-12-22):
+
+- The host code in `host/lib/` is the same on the tablet and on a PC. For the tablet it is built into one file (`npm run bundle`, done by the app's build) and runs in a second, never shown web view inside the app.
+- The app stands in for what Node provides: files (the app's private storage), the network (the app makes every request, from the fixed list above) and timing (the app calls it once a minute, and again when wifi comes up).
+- The page reaches it through the app, not over the network. Nothing on the tablet listens on a port.
+- Chosen over rewriting the host in Kotlin, which would mean two copies of the calendar and weather logic to keep in step.
 
 Kiosk app, decided:
 
@@ -144,7 +151,6 @@ Dashboard page, decided:
 
 Open:
 
-- Hosting: a local always-on machine, or a free cloud host such as Vercel. Local fits the isolation plan best but needs a box that is always on.
 - Weather location.
 
 Proposed:
@@ -284,6 +290,7 @@ These were considered and dropped. Do not bring them back without asking Alan.
 
 | Option | Why it was dropped |
 | --- | --- |
+| A dashboard host on another machine, for the real tablet | Alan wants the tablet to work with no PC or server. Kept only for the emulator and development. |
 | Fully Kiosk Browser paid license | Alan prefers a custom app built over USB. |
 | Glance as the dashboard | Built around rotating slides. Alan wants one static screen. |
 | MagicMirror as the codebase | Needs a heavier server than this page warrants. |

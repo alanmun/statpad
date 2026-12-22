@@ -36,6 +36,7 @@ class AdminReceiver : DeviceAdminReceiver()
  *
  *   adb shell am broadcast -n dev.statpad.kiosk/.ConfigReceiver --es key holdMinutes --es value 60
  *   adb shell am broadcast -n dev.statpad.kiosk/.ConfigReceiver --es key dashboardUrl --es value http://192.168.1.50:8787/
+ *   adb shell am broadcast -n dev.statpad.kiosk/.ConfigReceiver --es key dashboardUrl --es value local
  */
 class ConfigReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -44,8 +45,9 @@ class ConfigReceiver : BroadcastReceiver() {
         val key = intent.getStringExtra("key") ?: return
         val value = intent.getStringExtra("value") ?: return
         if (key == "dashboardUrl") {
-            if (!value.startsWith("http://") && !value.startsWith("https://")) return
-            settings.dashboardUrl = if (value.endsWith("/")) value else "$value/"
+            // "local" makes the tablet its own host again.
+            if (value != "local" && !value.startsWith("http://") && !value.startsWith("https://")) return
+            settings.dashboardUrl = if (value == "local") "" else if (value.endsWith("/")) value else "$value/"
             EventLog.write("setting", "dashboardUrl changed from=adb")
             MainActivity.instance?.let { activity -> activity.runOnUiThread { activity.loadDashboard() } }
             return

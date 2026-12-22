@@ -845,18 +845,43 @@
     setHtml($('loc-results'), out);
   }
 
-  function request(method, url, body, done) {
+  // Sends one data request. On the tablet the host runs inside the kiosk app,
+  // so the request goes to the app and the answer comes back through
+  // window.statpad.apiDone. Anywhere else it goes to the host over the network.
+  // done(status, text) gets status 0 when no answer came.
+  var viaApp = false;
+  try { viaApp = Boolean(kiosk && kiosk.local && kiosk.api && kiosk.local()); } catch (e) { /* not the app */ }
+  var apiWaiting = {};
+  var apiNext = 1;
+  function send(method, url, body, timeoutMs, done) {
+    if (viaApp) {
+      var id = apiNext++;
+      apiWaiting[id] = { done: done, timer: setTimeout(function () { apiDone(id, 0, ''); }, timeoutMs) };
+      try { kiosk.api(id, method, url, body || ''); } catch (e) { apiDone(id, 0, ''); }
+      return;
+    }
     var xhr = new XMLHttpRequest();
     xhr.open(method, url, true);
-    xhr.timeout = 25000;
+    xhr.timeout = timeoutMs;
     if (body) xhr.setRequestHeader('Content-Type', 'application/json');
-    xhr.onload = function () {
-      var parsed = null;
-      try { parsed = JSON.parse(xhr.responseText); } catch (e) { /* handled below */ }
-      done(xhr.status === 200 ? parsed : null, xhr.responseText);
-    };
-    xhr.onerror = xhr.ontimeout = function () { done(null, ''); };
+    xhr.onload = function () { done(xhr.status, xhr.responseText); };
+    xhr.onerror = xhr.ontimeout = function () { done(0, ''); };
     xhr.send(body || null);
+  }
+  function apiDone(id, status, text) {
+    var entry = apiWaiting[id];
+    if (!entry) return;
+    delete apiWaiting[id];
+    clearTimeout(entry.timer);
+    entry.done(status, text);
+  }
+
+  function request(method, url, body, done) {
+    send(method, url, body, 25000, function (status, text) {
+      var parsed = null;
+      try { parsed = JSON.parse(text); } catch (e) { /* handled below */ }
+      done(status === 200 ? parsed : null, text);
+    });
   }
 
   function searchLocation() {
@@ -1040,6 +1065,8 @@
     setHtml($('drawer-rows'), rows);
     var info = [];
     if (state.data && state.data.placeholders.length) info.push('Placeholders in use: ' + state.data.placeholders.join(', '));
+    // Last, because it hardly matters on a tablet that is always plugged in.
+    if (ks && typeof ks.battery === 'number') info.push('Battery ' + ks.battery + '%' + (ks.batteryPlugged ? ', plugged in' : ', on battery'));
     setHtml($('drawer-info'), esc(info.join('  ·  ')));
   }
 
@@ -1071,25 +1098,19 @@
   }
 
   function load() {
-    var xhr = new XMLHttpRequest();
-    xhr.open('GET', 'api/dashboard', true);
-    xhr.timeout = 20000;
-    xhr.onload = function () {
-      if (xhr.status !== 200) return fail();
+    send('GET', 'api/dashboard', null, 20000, function (status, text) {
+      if (status !== 200) return fail();
       try {
-        state.data = JSON.parse(xhr.responseText);
+        state.data = JSON.parse(text);
       } catch (e) { return fail(); }
       state.failures = 0;
-      try { localStorage.setItem('statpad.data', xhr.responseText); } catch (e) { /* ignore */ }
+      try { localStorage.setItem('statpad.data', text); } catch (e) { /* ignore */ }
       renderAll();
       if (kiosk && !state.reported) {
         state.reported = true;
         try { kiosk.pageReady('view=' + window.innerWidth + 'x' + window.innerHeight + ' days=' + (state.data.weather ? state.data.weather.days.length : 0) + ' agenda=' + state.data.agenda.length); } catch (e) { /* ignore */ }
       }
-    };
-    xhr.onerror = fail;
-    xhr.ontimeout = fail;
-    xhr.send();
+    });
   }
 
   function fail() {
@@ -1333,5 +1354,5 @@
   load();
 
   // Small hook for tests and for poking at states from a browser console.
-  window.statpad = { state: state, renderAll: renderAll, openDrawer: openDrawer, reset: resetView, PROPOSED: PROPOSED };
+  window.statpad = { state: state, renderAll: renderAll, openDrawer: openDrawer, reset: resetView, apiDone: apiDone, PROPOSED: PROPOSED };
 })();

@@ -13,9 +13,10 @@ android {
         targetSdk = 28
         versionCode = 1
         versionName = "0.1.0"
-        // PLACEHOLDER: 10.0.2.2 is how the emulator reaches the PC. The real
-        // host address is set on the tablet by tablet/provision.sh.
-        buildConfigField("String", "DEFAULT_DASHBOARD_URL", "\"http://10.0.2.2:8787/\"")
+        // Empty means the tablet is its own host: the page and the code that
+        // fetches its data are built into the app. tablet/provision.sh sets an
+        // address instead when a PC is to serve the dashboard, as for the emulator.
+        buildConfigField("String", "DEFAULT_DASHBOARD_URL", "\"\"")
     }
 
     buildFeatures {
@@ -34,6 +35,29 @@ android {
         abortOnError = false
     }
 }
+
+// The dashboard page and the host code are built into the app, so the tablet
+// needs no other machine. Both come from ../host: the page as it is, the host
+// code as one file made by "npm run bundle" (run "npm install" in host/ once).
+val statpadAssets = layout.buildDirectory.dir("statpad-assets")
+
+val bundleHost = tasks.register<Exec>("bundleHost") {
+    workingDir = file("../../host")
+    commandLine("npm", "run", "bundle")
+    inputs.dir("../../host/lib")
+    inputs.dir("../../host/tablet")
+    inputs.file("../../host/package.json")
+    outputs.file(statpadAssets.map { it.file("host/host.js") })
+}
+
+val copyPage = tasks.register<Sync>("copyPage") {
+    from("../../host/public")
+    into(statpadAssets.map { it.dir("public") })
+}
+
+android.sourceSets["main"].assets.srcDir("build/statpad-assets")
+
+tasks.named("preBuild") { dependsOn(bundleHost, copyPage) }
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
