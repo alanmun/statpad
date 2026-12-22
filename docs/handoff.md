@@ -148,6 +148,7 @@ Dashboard page, decided:
 - Calendar from Alan's private .ics link, read-only.
 - Severe weather alerts from the US National Weather Service alerts feed. Confirm the endpoint and terms when building.
 - Brightness follows Android's adaptive brightness by default. The settings drawer has a slider and an Auto tick box (Alan, 2026-12-22). With Auto on, moving the slider corrects the automatic level, which keeps following the room, as on a phone. With Auto off, the slider sets a fixed level. This replaces the earlier rule that nothing may set a brightness.
+- Slider moves made with Auto on are remembered for good (Alan, 2026-12-22: he does not want to keep re-teaching it). Android forgets such a correction after a while, and its built-in curve is far too dim for this tablet: about 23% backlight in a lit room. The app saves each correction with the room light at that moment, and gives it to Android again whenever Android's level drifts away from it. A few corrections in different light make the curve Alan's. Chosen over replacing Android's built-in curve, which needs a system overlay installed through Magisk.
 
 Open:
 

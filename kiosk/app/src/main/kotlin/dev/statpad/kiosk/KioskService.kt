@@ -112,6 +112,7 @@ class KioskService : Service(), SensorEventListener {
         })
 
         EventLog.write("start", "version=${BuildConfig.VERSION_NAME} screen=${if (power.isInteractive) "on" else "off"} watchdog_stage=${watchdog.stage}")
+        BrightnessMemory.init(this)
         instance = this
         // The tablet is normally its own host. It runs here, in the part of
         // the app that never stops, so data stays fresh while the screen is off.
@@ -317,6 +318,7 @@ class KioskService : Service(), SensorEventListener {
         wake.setHold(holdMs())
         if (!maintenance && wake.tick(now) == WakeController.Action.SLEEP) sleep()
         runWatchdog(now)
+        BrightnessMemory.tick(power.isInteractive && !maintenance, handler)
 
         if (now - lastHeartbeat >= 30_000) {
             lastHeartbeat = now

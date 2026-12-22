@@ -147,3 +147,10 @@ If crashes come back at 1.4 GHz, look next at the 12-year-old battery sagging un
 - Magisk 31.1 no longer asks on screen when something requests root. Access is granted ahead of time in its Superuser tab.
 - After power-on the root script starts about 15 seconds after power-on and the app about a minute after.
 - The first data fetch after a boot fails, because the app starts before wifi is up. The host retries a failed source at the next tick, and the app ticks when the network appears.
+
+## Brightness, 22 December 2026
+
+- The light sensor reads Alan's lit room as about 90 to 115 lux. Android's built-in curve (16 steps, readable by the app) gives 59 of 255 for that, which Alan found far too dim. He wants full brightness in that light.
+- Writing the brightness setting while adaptive brightness is on works as a correction on this ROM: Android then holds that level for that light. The slider uses this.
+- The app's brightness memory works: with "91 lux means 255" saved, the level was knocked down to 80 over USB and the app put it back within 15 seconds.
+- The saved point for a lit room was put in over USB, not with the slider. Dragging the slider by hand, and how the evening looks with only this one point saved, are still to be seen.

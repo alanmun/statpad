@@ -260,3 +260,58 @@ class CameraWatchdogTest {
         assertEquals(Dog.NONE, dog.tick(30_000))
     }
 }
+
+class BrightnessCurveTest {
+    private val curve = BrightnessCurve(floatArrayOf(0f, 50f, 100f, 1000f, 10000f), floatArrayOf(10f, 40f, 60f, 150f, 255f))
+    private fun point(lux: Float, level: Int) = BrightnessCurve.Point(lux, level)
+
+    @Test
+    fun nothingTaughtLeavesAndroidAlone() {
+        assertEquals(null, curve.levelAt(91f, emptyList()))
+    }
+
+    @Test
+    fun aCorrectionHoldsInTheSameLightAndInBrighterLight() {
+        val taught = listOf(point(91f, 255))
+        assertEquals(255, curve.levelAt(91f, taught))
+        assertEquals(255, curve.levelAt(5000f, taught))
+    }
+
+    @Test
+    fun darkerLightDimsGraduallyNotInOneStep() {
+        val taught = listOf(point(91f, 255))
+        val half = curve.levelAt(50f, taught)!!
+        // Half the light gives about half the level, far above the built-in 40.
+        assertTrue(half in 120..160)
+        assertTrue(curve.levelAt(10f, taught)!! < half)
+        assertTrue(curve.levelAt(0f, taught)!! <= 10)
+    }
+
+    @Test
+    fun aDimmingCorrectionPullsBrighterLightDownNoFurtherThanItself() {
+        val taught = listOf(point(1000f, 30))
+        assertEquals(30, curve.levelAt(1000f, taught))
+        assertTrue(curve.levelAt(100f, taught)!! <= 30)
+        assertTrue(curve.levelAt(10000f, taught)!! >= 30)
+    }
+
+    @Test
+    fun twoCorrectionsBothHold() {
+        val taught = listOf(point(91f, 255), point(5f, 20))
+        assertEquals(20, curve.levelAt(5f, taught))
+        assertEquals(255, curve.levelAt(91f, taught))
+    }
+
+    @Test
+    fun rememberingReplacesTheSameLightAndWhatItContradicts() {
+        var taught = BrightnessCurve.remember(emptyList(), point(91f, 255))
+        taught = BrightnessCurve.remember(taught, point(100f, 200))
+        assertEquals(listOf(point(100f, 200)), taught)
+        taught = BrightnessCurve.remember(taught, point(5f, 20))
+        assertEquals(2, taught.size)
+        // Brighter than this in a darker room no longer makes sense.
+        taught = BrightnessCurve.remember(taught, point(400f, 100))
+        assertEquals(listOf(point(5f, 20), point(400f, 100)), taught)
+    }
+}
+

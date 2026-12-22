@@ -65,7 +65,7 @@ Leave the dashboard to change something in Android by hand: press volume up and 
 
 Settings: `holdMinutes`, `tapGuardMs`, `sampleMs`, `cameraHeldOpen`, `cameraEnabled`, `bumpEnabled`, `quietStartMin`, `quietEndMin`, `restartHour`, `dashboardUrl` (`local` for the host inside the app, or the address of a host on another machine).
 
-The settings drawer on the dashboard has the brightness slider and, at the very bottom, the battery level.
+The settings drawer on the dashboard has the brightness slider and, at the very bottom, the battery level. Slider moves made with Auto on are kept in the app's private file `brightness-points.json` and never forgotten. Delete that file to start over.
 
 Check the page layout at the tablet's resolution without looking at it:
 

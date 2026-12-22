@@ -375,6 +375,7 @@ class MainActivity : Activity() {
                 // Saved here, not on the screen's thread, so the page reads the
                 // new level back straight away.
                 Brightness.setPercent(this@MainActivity, percent)
+                BrightnessMemory.sliderSet(percent)
                 EventLog.write("setting", "brightness=$percent auto=${if (Brightness.auto(this@MainActivity)) 1 else 0} from=page")
             }
             runOnUiThread {
