@@ -10,7 +10,7 @@ Read from the ROM author's kernel source (`html6405/android_kernel_samsung_smdk4
 - The only charging-related controls it accepts are `batt_current_now` and `siop_activated`. Both only choose between two charge speeds (about 450 mA and full speed). Neither stops charging.
 - So the 40% to 80% hold cannot be done by the root script on this kernel. The fallback in the handoff doc applies: a smart plug.
 
-This comes from reading source, not from the device. Confirm on the tablet after flashing by listing `/sys/class/power_supply/battery/`.
+This came from reading source. It was confirmed on the tablet on 22 December 2026.
 
 A consequence to plan for: the firewall lets the tablet talk to the dashboard host only. So the host has to be the one that switches the plug, using the battery level the tablet reports to it. Nothing for that is built yet.
 
@@ -64,3 +64,29 @@ Read over USB on 21 December 2026, before flashing.
 | Storage | 15.4 GB chip. System partition 1.4 GB, data 11.9 GB |
 
 - On a PC USB port the tablet reports "discharging". The port gives too little current to charge it with the screen on, so it has to be on the wall charger to gain charge.
+
+## Flashed on 22 December 2026
+
+The tablet now runs LineageOS 16.0 (`16.0-20220109-HTML6405-n8010`, Android 9, kernel 3.0.101, security patch 2021-12-05), with TWRP 3.7.0_9-0 as recovery and Magisk 31.1 for root. Its built-in browser engine is version 96.
+
+How it went, for the next time:
+
+- Stock Android puts its own recovery back at every boot (`/system/etc/install-recovery.sh`). The first try booted Android by mistake and lost TWRP. After flashing TWRP, the tablet has to go straight into recovery: hold power and volume up, let go of power at the "Samsung Galaxy Note 10.1" logo, keep volume up held until TWRP shows.
+- From a running Android with USB debugging on, `adb reboot download` and `adb reboot recovery` work, so the buttons are only needed for that one step.
+- TWRP can be driven from the PC: `adb shell twrp wipe data`, `twrp wipe system`, `twrp install /sdcard/<file>.zip`.
+- Before wiping, the EFS and PARAM partitions were copied to the PC and checked against the tablet. They are in `~/Downloads/statpad-flash/backup/`, next to the ROM, TWRP and Magisk files used.
+- Magisk installed from TWRP boots but asks to be installed again from inside its app ("Recovery mode cannot get correct device info"). Home, Install, "Direct install", then restart, fixes it.
+- Magisk 31.1 has no root popup any more. Root is given ahead of time in the app: Superuser tab, "Grant Superuser", pick the app. Shell was given root this way. A root request from an app that is not on the list is refused at once and silently.
+- The Magisk app only grants root while the screen is on and unlocked. The lock screen is turned off (`locksettings set-disabled true`).
+
+Checked on the new system:
+
+| Checked | Result |
+| --- | --- |
+| Charging switch | None, as the source said. `/sys/class/power_supply/battery/` has only `batt_current_now` and `siop_activated` to write. A smart plug is needed. |
+| Sensors present | Accelerometer (LSM330DLC), gyroscope, compass, light sensor (AL3201). None is a wake-up sensor, so bump wake with the screen off depends on the app keeping the CPU awake. Not yet tested. |
+| Cameras present | Two, back and front. Not yet opened. |
+| CPU speeds | 100 MHz to 1800 MHz in steps of 100. Governor `pegasusq`, which switches unused cores off by itself. |
+| Magisk boot folder | `/data/adb/service.d` exists, so `tablet/provision.sh` can install the root script. |
+
+Still to check: wifi, front camera, light sensor dimming, microphone, clock sync.
