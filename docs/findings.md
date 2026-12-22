@@ -90,3 +90,20 @@ Checked on the new system:
 | Magisk boot folder | `/data/adb/service.d` exists, so `tablet/provision.sh` can install the root script. |
 
 Still to check: wifi, front camera, light sensor dimming, microphone, clock sync.
+
+## First run of the dashboard on the tablet, 22 December 2026
+
+`tablet/provision.sh 192.168.1.8` ran clean, with the host on Alan's PC and the tablet on wifi.
+
+| Checked | Result |
+| --- | --- |
+| Wifi | Works |
+| App as device owner and home app | Set |
+| Page loads | Yes, at 1280 x 800, sample calendar |
+| Frame rate while touched | 43 to 60 frames a second, worst single frame 167 ms, with no CPU cap while the screen is on |
+| Front camera | Opened by the app in held-open mode. Not yet watched over time |
+| Firewall | Host reachable. Another address on port 80 is refused |
+| Root script | Running, and started from Magisk's boot folder. Not yet checked across a reboot |
+| Navigation bar | Pushed 48 px off screen |
+
+Still to check: motion wake, bump wake, true screen off, light sensor dimming, clock sync, surviving a reboot, upside down, the hour-long supervised run.
