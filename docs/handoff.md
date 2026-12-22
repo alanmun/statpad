@@ -261,7 +261,6 @@ Proposed, not yet confirmed by Alan:
 - Pixel theme: draw on one true pixel grid. A 320 x 200 canvas scales exactly 4x to 1280 x 800.
 - Build one theme completely before starting the other. Two themes means every icon and decoration is drawn twice.
 - Fix the illustration palette. The spec says muted pastels, the mockup legend shows cyan, and the mockups use lavender clouds with blue rain.
-- Cut the event editor from v1. Editing needs write access to the calendar, which breaks the read-only security model unless the host holds the login and the tablet only requests specific edits.
 - The tablet's pen could be used to hand-draw the icon set on the device itself.
 
 ## Physical setup
@@ -307,7 +306,7 @@ These need an answer from Alan or a test on the device before the related work s
 For Alan:
 
 - [ ] Which theme is built first: hand-drawn or pixel art?
-- [ ] Is the event editor cut from v1?
+- [x] Is the event editor cut from v1? No. It is built: the host holds the Google login and the tablet only requests specific edits. See the README.
 - [ ] Hosting: a local always-on machine, or a cloud host?
 - [ ] Router model, and whether it supports per-device firewall rules.
 - [ ] Weather location.
@@ -340,7 +339,7 @@ Build in this order. The battery is bought only after the tablet has been flashe
 8. Buy and fit the new battery. Recycle the old one.
 9. Place it on the shelf and run for a week. Read the log and tune.
 10. Build the full UI from the spec and the changes above: interactions, theme, boil, decorations, critical mode.
-11. Later, if wanted: microphone wake, event editor, second theme.
+11. Later, if wanted: microphone wake, second theme.
 
 Steps only Alan can do:
 
