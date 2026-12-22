@@ -819,6 +819,29 @@
   }
   $('drawer-rows').addEventListener('input', function (ev) { brightnessMoved(ev, false); });
   $('drawer-rows').addEventListener('change', function (ev) { brightnessMoved(ev, true); });
+  // A finger rarely lands on the round handle itself. So any touch on the
+  // slider counts, anywhere along it and across its whole height, and the
+  // handle jumps to the finger and follows it, also once the finger has
+  // strayed above or below.
+  var BRIGHT_HANDLE_HALF = 32;
+  function brightnessTouched(ev, final) {
+    var el = ev.target;
+    if (!el || el.id !== 'bright') return;
+    ev.preventDefault();
+    var t = ev.touches && ev.touches.length ? ev.touches[0] : (ev.changedTouches ? ev.changedTouches[0] : null);
+    if (t) {
+      var box = el.getBoundingClientRect();
+      var along = (t.clientX - box.left - BRIGHT_HANDLE_HALF) / (box.width - 2 * BRIGHT_HANDLE_HALF);
+      el.value = Math.round(Math.max(0, Math.min(1, along)) * 100);
+    }
+    brightnessMoved({ target: el }, final);
+  }
+  ['touchstart', 'touchmove'].forEach(function (name) {
+    $('drawer-rows').addEventListener(name, function (ev) { brightnessTouched(ev, false); }, { passive: false });
+  });
+  ['touchend', 'touchcancel'].forEach(function (name) {
+    $('drawer-rows').addEventListener(name, function (ev) { brightnessTouched(ev, true); }, { passive: false });
+  });
 
   // ---------- weather location ----------
 

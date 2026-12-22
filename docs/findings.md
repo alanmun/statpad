@@ -154,3 +154,5 @@ If crashes come back at 1.4 GHz, look next at the 12-year-old battery sagging un
 - Writing the brightness setting while adaptive brightness is on works as a correction on this ROM: Android then holds that level for that light. The slider uses this.
 - The app's brightness memory works: with "91 lux means 255" saved, the level was knocked down to 80 over USB and the app put it back within 15 seconds.
 - The saved point for a lit room was put in over USB, not with the slider. Dragging the slider by hand, and how the evening looks with only this one point saved, are still to be seen.
+- Checked by Alan by hand the same day: his real Google calendar shows, volume up and down together leaves and returns, upside down works, and the slider works but was hard to grab. The slider was then made taller with a bigger handle, and any touch along it now moves the handle to the finger.
+- 99 minutes up without a crash after the processor was held at 1.4 GHz, against random crashes within minutes before.
