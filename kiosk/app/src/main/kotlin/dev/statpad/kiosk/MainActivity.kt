@@ -376,6 +376,7 @@ class MainActivity : Activity() {
          */
         @JavascriptInterface
         fun setBrightness(percent: Int, final: Boolean) {
+            BrightnessMemory.sliderTouched()
             if (final) {
                 pendingBrightness = percent
                 EventLog.write("setting", "brightness=$percent auto=${if (Brightness.auto(this@MainActivity)) 1 else 0} from=page")

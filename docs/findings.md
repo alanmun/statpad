@@ -156,3 +156,13 @@ If crashes come back at 1.4 GHz, look next at the 12-year-old battery sagging un
 - The saved point for a lit room was put in over USB, not with the slider. Dragging the slider by hand, and how the evening looks with only this one point saved, are still to be seen.
 - Checked by Alan by hand the same day: his real Google calendar shows, volume up and down together leaves and returns, upside down works, and the slider works but was hard to grab. The slider was then made taller with a bigger handle, and any touch along it now moves the handle to the finger.
 - 99 minutes up without a crash after the processor was held at 1.4 GHz, against random crashes within minutes before.
+
+### What the slider and Auto taught, same day
+
+- Letting go of the slider dropped the screen back to dim for about nine seconds. While the slider shows its live preview, Android's adaptive brightness is switched off and throws a correction away. The level is now saved 0.4 seconds after the preview is taken off. Not yet confirmed by Alan.
+- Switching Auto on, or the screen lighting up, started dim for about a second: Android starts again from its own curve. The app now checks five times a second for the first five seconds. Not yet confirmed by Alan.
+- A hand on the slider shades the light sensor. Two drags to full made in the lit room were saved as "5 lux" and "3 lux". With "3 lux means full" saved, a dark room went wrong: the sensor hops between 0 and 7 lux there, so the screen jumped between about 50 and 255 every five seconds (seen in the log from 15:46 and from 17:12), and it did not dim for the dark. Alan's report: "it didn't react to me in very dark conditions".
+- Fixed two ways. A correction is now saved with the light from three seconds before the finger touched the slider. And the level is worked out from a steadied light reading, which only moves once the light has stayed clearly different (beyond 30% and 5 lux) for four seconds. The wrong point was deleted from the tablet over USB, leaving "91 lux means 255".
+- After the fix, in the dark room: the screen settled at 53 of 255 and stayed there for the 90 seconds it was watched, with no further correction in the log.
+- Motion wake in a dark room is not expected to work. The camera cannot see there, which is the decided way the tablet stays asleep at night (see the handoff doc). A bump still wakes it. If Alan meant the screen did not wake, that is this, not a fault.
+- Still to see by hand: a slider drag with the new build, and whether 53 of 255 is the right level for the dark.

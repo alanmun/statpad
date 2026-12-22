@@ -13,6 +13,7 @@ import dev.statpad.kiosk.core.BrightnessCurve
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.ArrayDeque
 import kotlin.math.abs
 
 /**
@@ -28,6 +29,10 @@ object BrightnessMemory : SensorEventListener {
     private const val FILE = "brightness-points.json"
     private const val CHECK_EVERY_MS = 5_000L
     private const val HURRY_MS = 5_000L
+    private const val HISTORY_MS = 30_000L
+    private const val BEFORE_THE_HAND_MS = 3_000L
+    private const val SETTLE_MS = 4_000L
+    private const val LUX_SLACK = 5f
 
     private lateinit var app: Context
     private lateinit var curve: BrightnessCurve
@@ -39,6 +44,14 @@ object BrightnessMemory : SensorEventListener {
     @Volatile private var hurryUntil = 0L
     private var lastLogged = 0L
 
+    // The light a little while back, newest last. See [sliderTouched].
+    private val history = ArrayDeque<Pair<Long, Float>>()
+    private var touchedAt = 0L
+
+    // The light the level is worked out from. See [steady].
+    private var steadyLux = -1f
+    private var outsideSince = 0L
+
     fun init(context: Context) {
         app = context.applicationContext
         curve = builtInCurve()
@@ -46,9 +59,21 @@ object BrightnessMemory : SensorEventListener {
         EventLog.write("brightness", "remembered=${points.joinToString(",") { "${it.lux.toInt()}lux:${it.level}" }.ifEmpty { "none" }}")
     }
 
+    /**
+     * A finger has landed on the slider. The hand reaching for it shades the
+     * light sensor: a slider move in a lit room was once saved as "3 lux",
+     * which then made the screen flicker in a dark room. So the light that
+     * goes with the correction is the light from before the hand came near.
+     */
+    fun sliderTouched() {
+        if (touchedAt == 0L) touchedAt = SystemClock.elapsedRealtime()
+    }
+
     /** The slider was let go. With auto on, that is a correction worth keeping. */
     fun sliderSet(percent: Int) {
-        val now = lux
+        val touched = if (touchedAt != 0L) touchedAt else SystemClock.elapsedRealtime()
+        touchedAt = 0L
+        val now = luxBefore(touched - BEFORE_THE_HAND_MS)
         if (!Brightness.auto(app) || now < 0f) return
         val point = BrightnessCurve.Point(now, Brightness.toLevel(percent))
         synchronized(this) {
@@ -91,16 +116,46 @@ object BrightnessMemory : SensorEventListener {
         check()
     }
 
+    private fun luxBefore(time: Long): Float = synchronized(history) {
+        (history.lastOrNull { it.first <= time } ?: history.firstOrNull())?.second ?: lux
+    }
+
+    /**
+     * The room's light with the jitter taken out. In a dark room the sensor
+     * hops between 0 and 7 lux, and a hand or a passing body shades it for a
+     * moment. The level follows this value, which only moves once the light
+     * has stayed clearly different for a few seconds. A fresh start (screen
+     * just lit, auto just switched on) takes the reading as it is.
+     */
+    private fun steady(): Float {
+        val reading = lux
+        val now = SystemClock.elapsedRealtime()
+        if (reading < 0f) return reading
+        val fresh = steadyLux < 0f || now < hurryUntil
+        val same = reading >= steadyLux * 0.7f - LUX_SLACK && reading <= steadyLux * 1.3f + LUX_SLACK
+        if (fresh || same) {
+            if (fresh) steadyLux = reading
+            outsideSince = 0L
+        } else if (outsideSince == 0L) {
+            outsideSince = now
+        } else if (now - outsideSince >= SETTLE_MS) {
+            steadyLux = reading
+            outsideSince = 0L
+        }
+        return steadyLux
+    }
+
     private fun check() {
         if (!listening || !Brightness.allowed(app) || !Brightness.auto(app)) return
-        val want = synchronized(this) { curve.levelAt(lux, points) } ?: return
+        val light = steady()
+        val want = synchronized(this) { curve.levelAt(light, points) } ?: return
         val have = Sys.getInt(app.contentResolver, Sys.SCREEN_BRIGHTNESS, -1)
         // Small differences are Android following the room. Leave those alone.
         if (have < 0 || abs(want - have) <= maxOf(6, want / 8)) return
         Sys.putInt(app.contentResolver, Sys.SCREEN_BRIGHTNESS, want)
         // Said once per hurry, not five times a second.
         val now = SystemClock.elapsedRealtime()
-        if (now - lastLogged > 2_000) EventLog.write("brightness", "corrected lux=${lux.toInt()} from=$have to=$want")
+        if (now - lastLogged > 2_000) EventLog.write("brightness", "corrected lux=${light.toInt()} from=$have to=$want")
         lastLogged = now
     }
 
@@ -111,6 +166,8 @@ object BrightnessMemory : SensorEventListener {
             // A fresh start each time the screen lights, so the first reading
             // is of the room now, not of the room when the screen went dark.
             lux = -1f
+            steadyLux = -1f
+            synchronized(history) { history.clear() }
             sensors.registerListener(this, light, SensorManager.SENSOR_DELAY_NORMAL, handler)
         } else {
             sensors.unregisterListener(this)
@@ -122,6 +179,12 @@ object BrightnessMemory : SensorEventListener {
         val reading = event.values[0]
         // Evened out a little, so one flicker of the sensor changes nothing.
         lux = if (lux < 0f) reading else lux * 0.7f + reading * 0.3f
+        val now = SystemClock.elapsedRealtime()
+        synchronized(history) {
+            history.addLast(now to lux)
+            // One reading older than the window stays, to say what the light was before it.
+            while (history.size > 1 && history.elementAt(1).first < now - HISTORY_MS) history.removeFirst()
+        }
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
