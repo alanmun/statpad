@@ -96,10 +96,7 @@ Decided:
 - Self-healing: boot when power is connected, restart the kiosk app if it dies, come back correctly after a reboot, recover when wifi drops.
 - Remove the Android system navigation bar entirely, so the bottom-edge swipe in the UI does not fight the system gesture.
 - A way out for changing Android settings by hand (Alan, 2026-12-22): volume up and volume down pressed together leave the dashboard for Android's own home screen, with the navigation bar back (the root script does that part, an app is not allowed to). Tapping statpad there returns. Turning the screen off or restarting the tablet also returns, so it cannot be left out by accident.
-
-Proposed:
-
-- A weekly full reboot, on top of the nightly app restart.
+- A full reboot once a week at 4 am, only while the screen is off, on top of the nightly app restart (Alan confirmed it, 2026-12-22).
 
 Limits to keep in mind: root cannot fix a flaky camera driver and cannot patch the 2012 kernel. Samsung download mode allows a reflash from almost any broken state.
 

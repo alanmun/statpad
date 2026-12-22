@@ -22,6 +22,6 @@ CPU_CAP_KHZ=800000
 # tablet crashed at random while allowed to use it.
 CPU_FULL_KHZ=1400000
 
-# PROPOSED, not yet confirmed by Alan: full reboot once a week, at 4 am, only
-# while the screen is off. 1 is on, 0 is off.
+# Full reboot once a week, at 4 am, only while the screen is off. Alan wants
+# this (confirmed 2026-12-22). 1 is on, 0 is off.
 WEEKLY_REBOOT=1

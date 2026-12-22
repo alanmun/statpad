@@ -98,5 +98,4 @@ These stand in for decisions Alan has not made yet. Each is easy to swap.
 | Time server: Cloudflare, by address | `tablet/statpad.conf.example` |
 | CPU cap: 800 MHz while the screen is off | `tablet/statpad.conf.example` |
 | Proposed UI ideas (countdown, sun or moon by the clock, faster boil when urgent) | `PROPOSED` at the top of `host/public/app.js` |
-| Proposed weekly reboot | `WEEKLY_REBOOT` in `tablet/statpad.conf.example` |
 | Microphone wake: left out | Not built. The app does not ask for the microphone. |
