@@ -45,8 +45,8 @@ Run on a headless Android 9 emulator (1280 x 800, 160 dpi, no Google apps), whos
 
 ## Not settled
 
-- **TWRP version.** The XDA thread blocks automated reading. Search results conflict: 3.3.0, 3.4.0, 3.5.0 and 3.5.2 are each named somewhere. Someone has to read the thread's first post in a browser before flashing.
-- **Root method.** The root script needs something to start it at boot. `tablet/provision.sh` uses Magisk's boot folder when it finds one. Whether to use Magisk or LineageOS's own root add-on is undecided.
+- **TWRP version.** Settled on 21 December 2026. The ROM thread's download section links the official builds at twrp.me, which the ROM's author maintains. "TWRP 3.3.0" in the thread is the minimum, from 2020. The plan is 3.7.0_9-0 for the n8010, with 3.6.2_9-0 as the fallback. Both are smaller than the tablet's 8 MB recovery partition. The thread's install instructions have still not been read.
+- **Root method.** Magisk, decided by Alan on 21 December 2026. It has a boot folder to start the root script, which LineageOS's own root add-on lacks, and the ROM's author assumes it.
 - **A newer ROM exists.** The same author now publishes LineageOS 23.2 (Android 16) for this tablet, marked alpha. The handoff doc rejected the Android 13 beta for stability, so this is noted and not acted on.
 
 ## Read from the real tablet on stock Android
@@ -63,4 +63,3 @@ Read over USB on 21 December 2026, before flashing.
 | Storage | 15.4 GB chip. System partition 1.4 GB, data 11.9 GB |
 
 - On a PC USB port the tablet reports "discharging". The port gives too little current to charge it with the screen on, so it has to be on the wall charger to gain charge.
-- The ROM thread's first post lists TWRP 3.3.0 as required. Its install instructions and download links sit behind collapsed sections and have not been read yet.
