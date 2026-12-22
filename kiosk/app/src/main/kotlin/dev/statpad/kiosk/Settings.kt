@@ -44,6 +44,9 @@ class Settings(context: Context) {
     /** Hour of the silent nightly restart. */
     val restartHour get() = int("restartHour")
 
+    /** Height of the navigation bar that is pushed off screen, set by tablet/provision.sh. */
+    val navBarPx get() = int("navBarPx")
+
     /** How far the camera watchdog had climbed when the app last stopped. */
     var watchdogStage: Int
         get() = prefs.getInt("watchdogStage", 0)
@@ -74,6 +77,7 @@ class Settings(context: Context) {
             "quietStartMin" to Spec(-1, -1, 1439),
             "quietEndMin" to Spec(-1, -1, 1439),
             "restartHour" to Spec(4, 0, 23),
+            "navBarPx" to Spec(0, 0, 200),
         )
 
         /** The settings the dashboard page is allowed to change from its drawer. */

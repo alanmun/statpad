@@ -57,6 +57,8 @@ Change a setting from the PC:
 adb shell am broadcast -n dev.statpad.kiosk/.ConfigReceiver --es key holdMinutes --es value 60
 ```
 
+Leave the dashboard to change something in Android by hand: press volume up and volume down together. Android's own home screen shows, with its navigation bar. Tap statpad there to go back. Turning the screen off also goes back.
+
 Settings: `holdMinutes`, `tapGuardMs`, `sampleMs`, `cameraHeldOpen`, `cameraEnabled`, `bumpEnabled`, `quietStartMin`, `quietEndMin`, `restartHour`, `dashboardUrl`.
 
 Check the page layout at the tablet's resolution without looking at it:

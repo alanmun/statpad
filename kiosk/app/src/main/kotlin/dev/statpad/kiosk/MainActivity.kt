@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Display
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -51,6 +52,8 @@ class MainActivity : Activity() {
     private var pageFailed = false
     private var retryMs = FIRST_RETRY_MS
     private val blockedHosts = HashSet<String>()
+    private var volumeUpHeld = false
+    private var volumeDownHeld = false
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) {}
@@ -96,7 +99,8 @@ class MainActivity : Activity() {
                 WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
                 WindowManager.LayoutParams.FLAG_FULLSCREEN,
         )
-        // Brightness is left alone on purpose. Android's adaptive brightness owns it.
+        // Brightness is not set here. It is a system setting, changed from the
+        // settings drawer through the Brightness helper.
 
         frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         setContentView(frame)
@@ -121,6 +125,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Coming back from Android's own home screen ends the time out there.
+        Maintenance.exit(this, "returned")
+        volumeUpHeld = false
+        volumeDownHeld = false
         hideSystemBars()
         pinIfAllowed()
         web?.onResume()
@@ -148,6 +156,23 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         // There is nowhere to go back to.
+    }
+
+    /**
+     * Volume up and volume down pressed together leave the dashboard. The
+     * volume keys do nothing else here: the dashboard makes no sound.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN) return super.dispatchKeyEvent(event)
+        val down = event.action == KeyEvent.ACTION_DOWN
+        if (code == KeyEvent.KEYCODE_VOLUME_UP) volumeUpHeld = down else volumeDownHeld = down
+        if (volumeUpHeld && volumeDownHeld) {
+            volumeUpHeld = false
+            volumeDownHeld = false
+            Maintenance.enter(this)
+        }
+        return true
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -303,7 +328,39 @@ class MainActivity : Activity() {
         fun getSettings(): String {
             val out = JSONObject()
             for (key in Settings.PAGE_KEYS) out.put(key, settings.int(key))
+            if (Brightness.allowed(this@MainActivity)) {
+                out.put("brightness", Brightness.percent(this@MainActivity))
+                out.put("brightnessAuto", if (Brightness.auto(this@MainActivity)) 1 else 0)
+            }
             return out.toString()
+        }
+
+        /**
+         * Sets the brightness from the slider, 0 to 100. While the finger is
+         * still moving ([final] false) only this window changes, as a preview.
+         * On release the level is saved as the system setting. With auto on,
+         * Android takes that as a correction and keeps following the room.
+         */
+        @JavascriptInterface
+        fun setBrightness(percent: Int, final: Boolean) {
+            if (final) {
+                // Saved here, not on the screen's thread, so the page reads the
+                // new level back straight away.
+                Brightness.setPercent(this@MainActivity, percent)
+                EventLog.write("setting", "brightness=$percent auto=${if (Brightness.auto(this@MainActivity)) 1 else 0} from=page")
+            }
+            runOnUiThread {
+                val attrs = window.attributes
+                attrs.screenBrightness =
+                    if (final) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else Brightness.windowFraction(percent)
+                window.attributes = attrs
+            }
+        }
+
+        @JavascriptInterface
+        fun setBrightnessAuto(on: Boolean) {
+            Brightness.setAuto(this@MainActivity, on)
+            EventLog.write("setting", "brightnessAuto=${if (on) 1 else 0} from=page")
         }
 
         @JavascriptInterface

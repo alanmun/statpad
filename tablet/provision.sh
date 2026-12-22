@@ -25,12 +25,17 @@ step() { echo "== $*"; }
 step "Installing the kiosk app"
 adb_ install -r "$APK" >/dev/null
 sh_ pm grant "$APP" android.permission.CAMERA
+# Brightness from the settings drawer, and bringing the navigation bar back
+# when the dashboard is left with the volume keys.
+sh_ appops set "$APP" WRITE_SETTINGS allow
+sh_ pm grant "$APP" android.permission.WRITE_SECURE_SETTINGS
 
 step "Making it device owner (lets it turn the screen fully off and pin itself)"
 # Only possible while the tablet has no accounts, which is the plan anyway.
 sh_ dpm set-device-owner "$APP/.AdminReceiver" 2>&1 | grep -E "Success|already" || echo "   not set, see message above"
 
 step "Making it the home app"
+# As device owner the app also sets this itself, each time it comes to the front.
 sh_ cmd package set-home-activity "$APP/.MainActivity" >/dev/null
 
 step "System settings"
@@ -50,16 +55,24 @@ step "Removing the navigation bar"
 # when the tablet stands upside down. Undo with: adb shell wm overscan reset
 WINDOWS="$(sh_ dumpsys window windows | tr -d '\r' || true)"
 NAV="$(printf '%s\n' "$WINDOWS" | awk '/Window #.*NavigationBar/ {seen=1} seen && /mFrame=/ {print; seen=0}' | head -n 1 | sed -E 's/.*mFrame=\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\].*/\2 \4/' || true)"
+NAV_PX=0
 if [ -n "$NAV" ]; then
   set -- $NAV
   HEIGHT=$(( $2 - $1 ))
   if [ "$HEIGHT" -gt 0 ] && [ "$HEIGHT" -lt 200 ]; then
     sh_ wm overscan "0,-$HEIGHT,0,-$HEIGHT"
+    NAV_PX="$HEIGHT"
     echo "   pushed $HEIGHT px off screen"
   fi
 else
-  echo "   no navigation bar found, nothing to do"
+  # Already pushed off by an earlier run. Keep the height it used.
+  NAV_PX="$(sh_ "dumpsys window displays" | tr -d '\r' | sed -n -E 's/.*mDisplayInfoOverscan=\[0,-([0-9]+)\].*/\1/p' | head -n 1)"
+  NAV_PX="${NAV_PX:-0}"
+  echo "   no navigation bar found, nothing to do (remembered height: $NAV_PX px)"
 fi
+# The app and the root script bring the bar back while the dashboard is left
+# with the volume keys, and push it off again afterwards.
+[ "$NAV_PX" -gt 0 ] && sh_ am broadcast -n "$APP/.ConfigReceiver" --es key navBarPx --es value "$NAV_PX" >/dev/null
 
 step "Disabling unused apps (disabled, never deleted)"
 for pkg in \
@@ -80,6 +93,7 @@ sh_ am broadcast -n "$APP/.ConfigReceiver" --es key dashboardUrl --es value "htt
 step "Installing the root script"
 CONF="$(mktemp)"
 sed -e "s/^HOST_IP=.*/HOST_IP=$HOST_IP/" -e "s/^HOST_PORT=.*/HOST_PORT=$HOST_PORT/" "$HERE/statpad.conf.example" >"$CONF"
+echo "NAV_PX=$NAV_PX" >>"$CONF"
 adb_ push "$HERE/statpad-root.sh" /data/local/tmp/statpad-root.sh >/dev/null 2>&1
 adb_ push "$CONF" /data/local/tmp/statpad.conf >/dev/null 2>&1
 cat >"$CONF" <<'INSTALL'

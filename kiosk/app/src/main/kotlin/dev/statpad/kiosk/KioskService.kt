@@ -67,6 +67,7 @@ class KioskService : Service(), SensorEventListener {
     private var lastAlertId = ""
     private var lastCameraProblem = ""
     private var warnedNoAdmin = false
+    private var maintenance = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -111,6 +112,8 @@ class KioskService : Service(), SensorEventListener {
 
         EventLog.write("start", "version=${BuildConfig.VERSION_NAME} screen=${if (power.isInteractive) "on" else "off"} watchdog_stage=${watchdog.stage}")
         instance = this
+        // A restart of the app always ends up on the dashboard.
+        Maintenance.exit(this, "app-start")
         handler.post {
             // Started with the screen already lit: someone is using it. Started
             // dark, as after the nightly restart: stay dark.
@@ -142,6 +145,8 @@ class KioskService : Service(), SensorEventListener {
     private fun holdMs() = settings.holdMinutes * 60_000L
 
     private fun presence(source: Source, detail: String = "") {
+        // Out on Android's own home screen, nothing here touches the screen.
+        if (maintenance) return
         val now = SystemClock.elapsedRealtime()
         wake.setHold(holdMs())
         wake.setQuietHours(settings.quietStartMin, settings.quietEndMin)
@@ -178,6 +183,15 @@ class KioskService : Service(), SensorEventListener {
         // These notices can arrive late. Only believe one that still matches
         // what the screen is doing now, or a stale "on" wakes a sleeping screen.
         if (on != power.isInteractive) return
+        if (maintenance) {
+            // The screen went off out on Android's home screen. That ends the
+            // time out there: the next wake shows the dashboard again.
+            if (!on) {
+                Maintenance.exit(this, "screen-off")
+                bringPageForward()
+            }
+            return
+        }
         if (on && !wake.screenWanted) {
             presence(Source.BUTTON)
         } else if (!on && wake.screenWanted) {
@@ -297,7 +311,7 @@ class KioskService : Service(), SensorEventListener {
     private fun tick() {
         val now = SystemClock.elapsedRealtime()
         wake.setHold(holdMs())
-        if (wake.tick(now) == WakeController.Action.SLEEP) sleep()
+        if (!maintenance && wake.tick(now) == WakeController.Action.SLEEP) sleep()
         runWatchdog(now)
 
         if (now - lastHeartbeat >= 30_000) {
@@ -417,6 +431,26 @@ class KioskService : Service(), SensorEventListener {
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, KioskService::class.java))
+        }
+
+        /**
+         * The dashboard was left for Android's own home screen, or returned to.
+         * While away, this service leaves the screen alone.
+         */
+        fun maintenanceChanged(active: Boolean) {
+            val service = instance ?: return
+            service.handler.post {
+                service.maintenance = active
+                if (active) {
+                    if (service.screenLock.isHeld) service.screenLock.release()
+                } else if (service.power.isInteractive) {
+                    service.wake.onScreenOffExternally()
+                    service.presence(Source.TOUCH, "back-from-maintenance")
+                } else {
+                    service.wake.onScreenOffExternally()
+                    service.listenForBumps(true)
+                }
+            }
         }
 
         /** A touch on the page counts as presence and restarts the hold. */

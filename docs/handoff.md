@@ -94,6 +94,7 @@ Decided:
 - Cap the processor's top speed and let unused cores switch off, to cut heat. Set a cap and test. Do not pin it to the lowest speed, or camera processing may lag.
 - Self-healing: boot when power is connected, restart the kiosk app if it dies, come back correctly after a reboot, recover when wifi drops.
 - Remove the Android system navigation bar entirely, so the bottom-edge swipe in the UI does not fight the system gesture.
+- A way out for changing Android settings by hand (Alan, 2026-12-22): volume up and volume down pressed together leave the dashboard for Android's own home screen, with the navigation bar back. Tapping statpad there returns. Turning the screen off or restarting the tablet also returns, so it cannot be left out by accident.
 
 Proposed:
 
@@ -139,7 +140,7 @@ Dashboard page, decided:
 - Weather from Open-Meteo, which is free and needs no key.
 - Calendar from Alan's private .ics link, read-only.
 - Severe weather alerts from the US National Weather Service alerts feed. Confirm the endpoint and terms when building.
-- Brightness follows Android's adaptive brightness. Nothing in the app or page may force a fixed brightness.
+- Brightness follows Android's adaptive brightness by default. The settings drawer has a slider and an Auto tick box (Alan, 2026-12-22). With Auto on, moving the slider corrects the automatic level, which keeps following the room, as on a phone. With Auto off, the slider sets a fixed level. This replaces the earlier rule that nothing may set a brightness.
 
 Open:
 

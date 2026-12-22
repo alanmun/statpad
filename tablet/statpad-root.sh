@@ -9,6 +9,7 @@
 #   - self-healing: restart the app if it dies, restart Android's camera
 #     service when the app asks, bounce wifi when the host is unreachable
 #   - optional weekly reboot
+#   - the navigation bar: off screen normally, back while the dashboard is left
 #
 # Charge limiting is NOT here. This tablet's kernel has no switch to stop
 # charging (see docs/findings.md), so that job goes to a smart plug.
@@ -28,6 +29,7 @@ HOST_PORT=8787
 NTP_IP=162.159.200.1
 CPU_CAP_KHZ=800000
 WEEKLY_REBOOT=1
+NAV_PX=0
 [ -f "$CONF" ] && . "$CONF"
 
 IS_EMULATOR=0
@@ -127,6 +129,27 @@ cpu_apply() {
   CPU_STATE="$want"
 }
 
+# ---------- navigation bar ----------
+
+# The bar is pushed off the screen edge so a swipe up from the bottom belongs
+# to the dashboard. While the dashboard is left with the volume keys, the app
+# leaves a "maintenance" file and the bar has to come back. The app asks
+# Android for this itself. This is the backstop in case that did not work.
+NAV_STATE=""
+nav_apply() {
+  [ "$NAV_PX" -gt 0 ] 2>/dev/null || return
+  local want=hidden
+  [ -f "$APP_FILES/maintenance" ] && want=shown
+  [ "$want" = "$NAV_STATE" ] && return
+  if [ "$want" = "shown" ]; then
+    wm overscan reset
+  else
+    wm overscan "0,-$NAV_PX,0,-$NAV_PX"
+  fi
+  NAV_STATE="$want"
+  log "navigation bar $want"
+}
+
 # ---------- self-healing ----------
 
 HEARTBEAT_MISSES=0
@@ -205,15 +228,20 @@ system_settings
 
 TICK=0
 while true; do
-  if screen_is_on; then cpu_apply full; else cpu_apply capped; fi
-  # Rules can be wiped when the network restarts. Put them back if missing.
-  iptables -C OUTPUT -j STATPAD_OUT 2>/dev/null || firewall_apply
-  if [ $((TICK % 3)) -eq 0 ]; then
+  # Every 2 seconds: only a look for one file, so leaving the dashboard with
+  # the volume keys brings the navigation bar back quickly.
+  nav_apply
+  if [ $((TICK % 5)) -eq 0 ]; then
+    if screen_is_on; then cpu_apply full; else cpu_apply capped; fi
+    # Rules can be wiped when the network restarts. Put them back if missing.
+    iptables -C OUTPUT -j STATPAD_OUT 2>/dev/null || firewall_apply
+  fi
+  if [ $((TICK % 15)) -eq 0 ]; then
     heal_app
     heal_camera
     heal_wifi
     weekly_reboot
   fi
   TICK=$((TICK + 1))
-  sleep 10
+  sleep 2
 done

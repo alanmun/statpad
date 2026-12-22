@@ -329,6 +329,26 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .set-label { flex: 0 0 330px; font-size: 32px; }
 .set-row .btn { min-width: 120px; height: 62px; padding: 0 20px; margin-right: 14px; font-size: 30px; }
 .set-value { font-size: 34px; min-width: 150px; text-align: center; margin-right: 14px; }
+/* Brightness slider. Drawn by hand: a thin track and a thumb big enough for a
+   finger. */
+.slider {
+  -webkit-appearance: none; appearance: none;
+  flex: 0 1 520px; height: 62px; margin: 0 24px 0 0; padding: 0;
+  background: transparent; outline: none; touch-action: none;
+}
+.slider::-webkit-slider-runnable-track { height: 8px; background: var(--ink); border-radius: 4px; }
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 46px; height: 46px; margin-top: -19px;
+  background: var(--bg); border: 4px solid var(--lav); border-radius: 50%;
+}
+.slider::-moz-range-track { height: 8px; background: var(--ink); border-radius: 4px; }
+.slider::-moz-range-thumb { width: 40px; height: 40px; background: var(--bg); border: 4px solid var(--lav); border-radius: 50%; }
+/* A tick box: the box fills when on, so the state does not depend on color alone. */
+.tick-box {
+  display: inline-block; width: 26px; height: 26px; margin-right: 14px; vertical-align: -3px;
+  border: 3px solid currentColor; border-radius: 6px; box-sizing: border-box;
+}
+.btn.on .tick-box { background: currentColor; box-shadow: inset 0 0 0 4px var(--bg); }
 /* Weather location: recent places as one-tap buttons, plus a search box. */
 #loc { margin-bottom: 18px; }
 #loc .set-label { margin-bottom: 10px; }

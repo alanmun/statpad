@@ -801,6 +801,25 @@
       '<button type="button" class="btn" data-kiosk="' + key + '" data-delta="' + step + '">more</button></div>';
   }
 
+  // Brightness: a slider, and a tick box for auto. With auto on, moving the
+  // slider corrects the automatic level, which then keeps following the room.
+  function brightnessRow(ks) {
+    return '<div class="set-row"><span class="set-label">Brightness</span>' +
+      '<input id="bright" class="slider" type="range" min="0" max="100" step="1" value="' + ks.brightness + '">' +
+      '<button type="button" class="btn tick' + (ks.brightnessAuto ? ' on' : '') + '" data-bright-auto="' + (ks.brightnessAuto ? 0 : 1) + '">' +
+      '<span class="tick-box"></span>Auto</button></div>';
+  }
+
+  function brightnessMoved(ev, final) {
+    if (!kiosk || !ev.target || ev.target.id !== 'bright') return;
+    state.lastTouch = Date.now();
+    try { kiosk.setBrightness(Number(ev.target.value), final); } catch (e) { /* ignore */ }
+    // The slider keeps its place when the drawer is drawn again.
+    if (final) { $('drawer-rows').__html = null; renderDrawer(); }
+  }
+  $('drawer-rows').addEventListener('input', function (ev) { brightnessMoved(ev, false); });
+  $('drawer-rows').addEventListener('change', function (ev) { brightnessMoved(ev, true); });
+
   // ---------- weather location ----------
 
   var loc = { results: null, message: '', busy: false };
@@ -1015,6 +1034,7 @@
     if (ks) {
       rows += stepper('Screen stays on for', 'holdMinutes', ks.holdMinutes, 'min', 15);
       rows += stepper('Tap guard after wake', 'tapGuardMs', ks.tapGuardMs, 'ms', 100);
+      if (typeof ks.brightness === 'number') rows = brightnessRow(ks) + rows;
     }
     renderLocations();
     setHtml($('drawer-rows'), rows);
@@ -1142,6 +1162,12 @@
       });
       return;
     }
+    var autoBtn = closestWith(target, 'data-bright-auto');
+    if (autoBtn && kiosk) {
+      try { kiosk.setBrightnessAuto(autoBtn.getAttribute('data-bright-auto') === '1'); } catch (e) { /* ignore */ }
+      renderDrawer();
+      return;
+    }
     if (target === $('loc-go')) { searchLocation(); return; }
     if (target === $('place')) { openDrawer(true); return; }
 
@@ -1180,6 +1206,8 @@
   var drag = null;
   function dragStart(ev, opening) {
     if (closestWith(ev.target, 'data-recent')) return;
+    // Dragging the brightness slider must not also drag the drawer shut.
+    if (ev.target && ev.target.id === 'bright') return;
     var t = ev.touches ? ev.touches[0] : ev;
     drag = { y: t.clientY, opening: opening };
   }

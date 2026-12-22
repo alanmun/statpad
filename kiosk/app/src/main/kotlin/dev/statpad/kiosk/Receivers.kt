@@ -8,7 +8,11 @@ import android.content.Intent
 /** Starts the watching service when the tablet finishes booting. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) KioskService.start(context)
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        EventLog.init(context)
+        // A restart always ends up on the dashboard, whatever was open before.
+        Maintenance.exit(context, "boot")
+        KioskService.start(context)
     }
 }
 
