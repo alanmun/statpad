@@ -27,7 +27,7 @@ import kotlin.math.abs
 object BrightnessMemory : SensorEventListener {
     private const val FILE = "brightness-points.json"
     private const val CHECK_EVERY_MS = 5_000L
-    private const val QUIET_AFTER_SLIDER_MS = 15_000L
+    private const val HURRY_MS = 5_000L
 
     private lateinit var app: Context
     private lateinit var curve: BrightnessCurve
@@ -35,7 +35,9 @@ object BrightnessMemory : SensorEventListener {
     private var listening = false
     @Volatile private var lux = -1f
     private var lastCheck = 0L
-    @Volatile private var lastSlider = 0L
+    @Volatile private var handler: Handler? = null
+    @Volatile private var hurryUntil = 0L
+    private var lastLogged = 0L
 
     fun init(context: Context) {
         app = context.applicationContext
@@ -46,7 +48,6 @@ object BrightnessMemory : SensorEventListener {
 
     /** The slider was let go. With auto on, that is a correction worth keeping. */
     fun sliderSet(percent: Int) {
-        lastSlider = SystemClock.elapsedRealtime()
         val now = lux
         if (!Brightness.auto(app) || now < 0f) return
         val point = BrightnessCurve.Point(now, Brightness.toLevel(percent))
@@ -57,20 +58,50 @@ object BrightnessMemory : SensorEventListener {
         EventLog.write("brightness", "saved lux=${now.toInt()} level=${point.level} kept=${points.size}")
     }
 
+    /**
+     * Android has just started its adaptive brightness afresh, from its own
+     * dim curve: auto was switched on, or the screen lit up. For the next few
+     * seconds the level is checked five times a second, so the dim moment is
+     * over before it can be seen.
+     */
+    fun hurry() {
+        val handler = handler ?: return
+        hurryUntil = SystemClock.elapsedRealtime() + HURRY_MS
+        handler.removeCallbacks(hurryTask)
+        handler.post(hurryTask)
+    }
+
+    private val hurryTask = object : Runnable {
+        override fun run() {
+            check()
+            if (SystemClock.elapsedRealtime() < hurryUntil) handler?.postDelayed(this, 200)
+        }
+    }
+
     /** Called about once a second by the service. The light is only watched while the screen is on. */
     fun tick(screenOn: Boolean, handler: Handler) {
-        if (screenOn != listening) listen(screenOn, handler)
+        this.handler = handler
+        if (screenOn != listening) {
+            listen(screenOn, handler)
+            if (screenOn) hurry()
+        }
         val now = SystemClock.elapsedRealtime()
         if (!screenOn || now - lastCheck < CHECK_EVERY_MS) return
         lastCheck = now
-        if (now - lastSlider < QUIET_AFTER_SLIDER_MS) return
-        if (!Brightness.allowed(app) || !Brightness.auto(app)) return
+        check()
+    }
+
+    private fun check() {
+        if (!listening || !Brightness.allowed(app) || !Brightness.auto(app)) return
         val want = synchronized(this) { curve.levelAt(lux, points) } ?: return
         val have = Sys.getInt(app.contentResolver, Sys.SCREEN_BRIGHTNESS, -1)
         // Small differences are Android following the room. Leave those alone.
         if (have < 0 || abs(want - have) <= maxOf(6, want / 8)) return
         Sys.putInt(app.contentResolver, Sys.SCREEN_BRIGHTNESS, want)
-        EventLog.write("brightness", "corrected lux=${lux.toInt()} from=$have to=$want")
+        // Said once per hurry, not five times a second.
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastLogged > 2_000) EventLog.write("brightness", "corrected lux=${lux.toInt()} from=$have to=$want")
+        lastLogged = now
     }
 
     private fun listen(on: Boolean, handler: Handler) {

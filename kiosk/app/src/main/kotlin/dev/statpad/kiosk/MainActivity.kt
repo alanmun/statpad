@@ -343,12 +343,17 @@ class MainActivity : Activity() {
 
     /** The few things the page may ask of the app. */
     private inner class Bridge {
+        @Volatile private var pendingBrightness = -1
+
         @JavascriptInterface
         fun getSettings(): String {
             val out = JSONObject()
             for (key in Settings.PAGE_KEYS) out.put(key, settings.int(key))
             if (Brightness.allowed(this@MainActivity)) {
-                out.put("brightness", Brightness.percent(this@MainActivity))
+                // Just let go of the slider: the level it was left at, which is
+                // saved a moment later.
+                val pending = pendingBrightness
+                out.put("brightness", if (pending >= 0) pending else Brightness.percent(this@MainActivity))
                 out.put("brightnessAuto", if (Brightness.auto(this@MainActivity)) 1 else 0)
             }
             val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -372,10 +377,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun setBrightness(percent: Int, final: Boolean) {
             if (final) {
-                // Saved here, not on the screen's thread, so the page reads the
-                // new level back straight away.
-                Brightness.setPercent(this@MainActivity, percent)
-                BrightnessMemory.sliderSet(percent)
+                pendingBrightness = percent
                 EventLog.write("setting", "brightness=$percent auto=${if (Brightness.auto(this@MainActivity)) 1 else 0} from=page")
             }
             runOnUiThread {
@@ -383,12 +385,25 @@ class MainActivity : Activity() {
                 attrs.screenBrightness =
                     if (final) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else Brightness.windowFraction(percent)
                 window.attributes = attrs
+                if (final) {
+                    // Saved a moment after the preview is taken off, not with
+                    // it. While a preview is showing, Android's adaptive
+                    // brightness is switched off and throws a correction
+                    // away: the screen fell back to dim when the slider was
+                    // let go.
+                    ui.postDelayed({
+                        Brightness.setPercent(this@MainActivity, percent)
+                        BrightnessMemory.sliderSet(percent)
+                        pendingBrightness = -1
+                    }, 400)
+                }
             }
         }
 
         @JavascriptInterface
         fun setBrightnessAuto(on: Boolean) {
             Brightness.setAuto(this@MainActivity, on)
+            if (on) BrightnessMemory.hurry()
             EventLog.write("setting", "brightnessAuto=${if (on) 1 else 0} from=page")
         }
 
