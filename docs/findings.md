@@ -45,7 +45,8 @@ Run on a headless Android 9 emulator (1280 x 800, 160 dpi, no Google apps), whos
 
 ## Not settled
 
-- **TWRP version.** Settled on 21 December 2026. The ROM thread's download section links the official builds at twrp.me, which the ROM's author maintains. "TWRP 3.3.0" in the thread is the minimum, from 2020. The plan is 3.7.0_9-0 for the n8010, with 3.6.2_9-0 as the fallback. Both are smaller than the tablet's 8 MB recovery partition. The thread's install instructions have still not been read.
+- **TWRP version.** Settled on 21 December 2026. The ROM thread's download section links the official builds at twrp.me, which the ROM's author maintains. "TWRP 3.3.0" in the thread is the minimum, from 2020. The plan is 3.7.0_9-0 for the n8010, with 3.6.2_9-0 as the fallback. Both are smaller than the tablet's 8 MB recovery partition.
+- **Install steps.** Read on 21 December 2026 from the author's page, `https://www.mhs-solutions.com/instructions/`. There is no repartition step. Flash TWRP from download mode with `heimdall flash --RECOVERY <file>.img`. Then hold power and volume up until it restarts, let go of power at once and keep volume up held until TWRP shows. In TWRP: Wipe, factory reset, then Advanced Wipe on System, then install the ROM zip, then restart to system.
 - **Root method.** Magisk, decided by Alan on 21 December 2026. It has a boot folder to start the root script, which LineageOS's own root add-on lacks, and the ROM's author assumes it.
 - **A newer ROM exists.** The same author now publishes LineageOS 23.2 (Android 16) for this tablet, marked alpha. The handoff doc rejected the Android 13 beta for stability, so this is noted and not acted on.
 
