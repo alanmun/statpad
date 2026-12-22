@@ -48,3 +48,19 @@ Run on a headless Android 9 emulator (1280 x 800, 160 dpi, no Google apps), whos
 - **TWRP version.** The XDA thread blocks automated reading. Search results conflict: 3.3.0, 3.4.0, 3.5.0 and 3.5.2 are each named somewhere. Someone has to read the thread's first post in a browser before flashing.
 - **Root method.** The root script needs something to start it at boot. `tablet/provision.sh` uses Magisk's boot folder when it finds one. Whether to use Magisk or LineageOS's own root add-on is undecided.
 - **A newer ROM exists.** The same author now publishes LineageOS 23.2 (Android 16) for this tablet, marked alpha. The handoff doc rejected the Android 13 beta for stability, so this is noted and not acted on.
+
+## Read from the real tablet on stock Android
+
+Read over USB on 21 December 2026, before flashing.
+
+| Item | Value |
+| --- | --- |
+| Model | GT-N8013, device name `p4notewifi` |
+| Android | 4.1.2, build JZO54K.N8013UEUCOI1 |
+| Bootloader | N8013UEUCOI1 |
+| USB serial | 410741c049d42195 |
+| Battery | 35%, 3.807 V, 25.1 °C, health reported good |
+| Storage | 15.4 GB chip. System partition 1.4 GB, data 11.9 GB |
+
+- On a PC USB port the tablet reports "discharging". The port gives too little current to charge it with the screen on, so it has to be on the wall charger to gain charge.
+- The ROM thread's first post lists TWRP 3.3.0 as required. Its install instructions and download links sit behind collapsed sections and have not been read yet.
