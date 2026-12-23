@@ -207,3 +207,12 @@ Not yet known, because it takes hours and a wall charger:
 - How the kernel driver behaves over days. It will sometimes restart charging and put 4.20 V back. The script corrects that within ten seconds, and `root.log` gains a "charge voltage was 4200 mV" line each time. Many of those lines a day would be worth a look.
 
 A restart of the tablet, or pulling the cable, puts the chip back to 4.20 V until the root script runs again, about 15 seconds after boot.
+
+### The first night with the limit, read at 10:49 on 23 December
+
+Nine hours on a PC's USB port, the PC switched off (the port kept giving power: the app logged "plugged" all night).
+
+- The chip still held 4.00 V. The root log has only the one "charge voltage" line from when the limit was first set, so the kernel driver never put 4.20 V back.
+- The battery went from 100% to 98% in the first hour, with the screen still on, and then stayed at 98% for eight hours with the screen off. So with charging stopped the tablet does run from the cable and leaves the battery alone, as hoped.
+- That also means the battery will not come down to the 4.00 V target by itself. It read 4.08 V, and the chip's battery-too-high flag was still set. It needs to run unplugged once, for an hour or two.
+- Up 22 hours with no crash. The app's 4:00 am restart ran. Battery between 25.9 and 29.6 °C.
