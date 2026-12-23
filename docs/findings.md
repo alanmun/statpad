@@ -174,3 +174,9 @@ Read over USB at 01:38 after about 16 hours plugged in:
 - Up 12 hours 52 minutes with no crash and no app restart since the last install at 17:16.
 - Battery at 100%, health reported as good, 4.109 V, 28.6 °C. Over the whole log the battery stayed between 25.7 and 31.9 °C.
 - On this, Alan decided to keep the original battery and run unattended (see the handoff doc).
+
+### How worn the battery is
+
+The fuel gauge chip keeps its own estimate, readable as root from `/sys/class/power_supply/battery/fg_capacity`. On 23 December it read `0x2eee 0x315e 0x3154 0x2e90`. Taking the first value as the chip's learned full capacity in half-milliamp-hours (the usual reading for this chip; the field order is from memory of the kernel source, not checked): 6007 mAh, about 86% of the 7000 mAh it was sold with. The second and third values come out higher (about 6300 mAh), so the chip has not settled yet. It refines the number over full charge and discharge cycles and has had very few since 2014. Read it as "roughly 85 to 90%", not as a measurement.
+
+Also seen: on a PC's USB port the battery was draining slightly (about 90 mA) with the screen on. A PC port gives too little current. The wall charger is what it should live on.
