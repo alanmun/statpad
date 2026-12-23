@@ -45,7 +45,7 @@ Decided:
 - No new battery is bought while the old one behaves. If it is ever needed: the part is SP3676B1A. Alan's earlier pick was the NewPower99 GT-N8013 kit, about $40, with tools and a one-year guarantee. Generic packs run $15 to $25.
 - Do not buy packs sold as genuine Samsung OEM. They are old stock with the same age problem.
 - The tablet runs on mains power from a wall outlet. Reuse the original 30-pin cable and 2 A charger if they stay cool.
-- Hold the charge between about 40% and 80% instead of sitting at 100%. First choice is a root script, if the kernel exposes a charging switch. Fallback is a smart plug, about $10. The kernel has no such switch (see findings), so it is the smart plug. Open: what switches the plug, now that the tablet is its own host and there is no always-on machine.
+- Hold the charge at about 80% instead of sitting at 100% (Alan, 2026-12-23: "try it"). The root script tells the charger chip to charge to 4.00 V instead of 4.20 V, through the `chargecap` tool, because the kernel has no switch for it. See findings for what is proven and what still needs days to show. If it does not hold up, the decision is to drop the limit and run at 100% with the swelling check, not to add a smart plug.
 - If the pack is ever swapped, recycle the old one at a battery or e-waste drop-off. Never bin it.
 - Check for swelling every couple of months: lay the tablet face down on a flat table and see if it rocks.
 
@@ -324,7 +324,7 @@ For the agent to test on the device:
 - [ ] Stock Android version.
 - [ ] TWRP version the ROM needs.
 - [ ] Whether the camera, light sensor, accelerometer and microphone work on the ROM.
-- [ ] Whether the kernel exposes a charging switch. If not, a smart plug is needed.
+- [x] Whether the kernel exposes a charging switch. It does not. The charger chip is set directly instead.
 - [ ] Whether bump wake works with the screen fully off.
 - [ ] Camera held open versus opened per sample.
 - [ ] Whether the bottom-edge swipe is clean once the system navigation bar is removed.
@@ -354,4 +354,4 @@ Steps only Alan can do:
 - Change router settings.
 - Buy parts.
 
-Expected spend is now about $10, for a smart plug if one is used. The $40 battery is only bought if the old one misbehaves. Software costs nothing.
+Expected spend is now nothing. The smart plug is not needed, and the $40 battery is only bought if the old one misbehaves. Software costs nothing.

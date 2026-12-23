@@ -12,7 +12,7 @@ An always-on shelf dashboard (calendar and weather) for a 2012 Samsung Galaxy No
 | `host/` | Fetches weather, calendar and alerts and answers the page. On the tablet this code runs inside the app (`host/tablet/` adapts it). On a PC it is a small Node server, for the emulator and for working on the page. |
 | `host/public/` | The dashboard page itself. Plain HTML, CSS and JavaScript, no build step. |
 | `kiosk/` | The Android app. Shows the page full screen, wakes the screen on camera motion or a bump, recovers from faults, writes the log. |
-| `tablet/` | `provision.sh` sets a tablet up over USB. `statpad-root.sh` is the root script: firewall, CPU cap, self-healing, navigation bar. |
+| `tablet/` | `provision.sh` sets a tablet up over USB. `statpad-root.sh` is the root script: firewall, CPU cap, self-healing, navigation bar, charge limit. `chargecap/` is the small tool the charge limit uses to talk to the charger chip. Its built program is committed, and `chargecap/build.sh` rebuilds it. |
 | `emulator/` | Scripts for a headless Android 9 virtual tablet to develop against. |
 | `tools/` | Layout self-check, the boil and emoji font builders, and installers for the Android SDK and the Google Cloud CLI. |
 
@@ -97,5 +97,6 @@ These stand in for decisions Alan has not made yet. Each is easy to swap.
 | Handwriting font: Patrick Hand (open license), renamed | `tools/make-boil-fonts.py` rebuilds the three boil copies from any font |
 | Time server: Cloudflare, by address | `tablet/statpad.conf.example` |
 | CPU cap: 800 MHz while the screen is off | `tablet/statpad.conf.example` |
+| Charge limit: 4.00 V, expected to be about 80% | `tablet/statpad.conf.example` |
 | Proposed UI ideas (countdown, sun or moon by the clock, faster boil when urgent) | `PROPOSED` at the top of `host/public/app.js` |
 | Microphone wake: left out | Not built. The app does not ask for the microphone. |

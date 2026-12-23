@@ -22,6 +22,11 @@ CPU_CAP_KHZ=800000
 # tablet crashed at random while allowed to use it.
 CPU_FULL_KHZ=1400000
 
+# The voltage the battery is charged to, in millivolts. 4200 is a full
+# battery. 4000 is roughly 80%, which is far kinder to a battery that stays
+# plugged in for years. 3900 to 4180 is accepted. 0 leaves the charger alone.
+CHARGE_MAX_MV=4000
+
 # Full reboot once a week, at 4 am, only while the screen is off. Alan wants
 # this (confirmed 2026-12-22). 1 is on, 0 is off.
 WEEKLY_REBOOT=1

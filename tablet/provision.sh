@@ -140,6 +140,11 @@ cat >"$INSTALL" <<'INSTALL'
 mkdir -p /data/local/statpad
 cp /data/local/tmp/statpad-root.sh /data/local/tmp/statpad.conf /data/local/statpad/
 chmod 700 /data/local/statpad/statpad-root.sh
+# The charge limit tool, for the real tablet only.
+if [ -f /data/local/tmp/chargecap ]; then
+  cp /data/local/tmp/chargecap /data/local/statpad/chargecap
+  chmod 700 /data/local/statpad/chargecap
+fi
 # Magisk runs everything in this folder as root at every boot.
 if [ -d /data/adb/service.d ]; then
   printf '#!/system/bin/sh\n/data/local/statpad/statpad-root.sh &\n' >/data/adb/service.d/statpad.sh
@@ -165,6 +170,9 @@ push_checked() {
 push_checked "$HERE/statpad-root.sh" /data/local/tmp/statpad-root.sh
 push_checked "$CONF" /data/local/tmp/statpad.conf
 push_checked "$INSTALL" /data/local/tmp/statpad-install.sh
+if [ -z "$HOST_IP" ] && [ -f "$HERE/chargecap/chargecap" ]; then
+  push_checked "$HERE/chargecap/chargecap" /data/local/tmp/chargecap
+fi
 rm -f "$CONF" "$INSTALL"
 # Two flavors of "su" exist: Magisk's takes -c, the plain Android one takes a user id.
 if sh_ "su -c id" 2>/dev/null | grep -q "uid=0"; then

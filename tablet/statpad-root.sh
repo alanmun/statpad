@@ -13,8 +13,9 @@
 #   - optional weekly reboot
 #   - the navigation bar: off screen normally, back while the dashboard is left
 #
-# Charge limiting is NOT here. This tablet's kernel has no switch to stop
-# charging (see docs/findings.md), so that job goes to a smart plug.
+#   - charge limit: the charger chip is told to charge the battery to a lower
+#     voltage than full. The kernel has no switch for this, so the small
+#     chargecap tool talks to the chip (see tablet/chargecap, docs/findings.md)
 #
 # Usage: statpad-root.sh          run forever (how it runs at boot)
 #        statpad-root.sh once     apply firewall and settings, then exit
@@ -32,6 +33,7 @@ NTP_IP=162.159.200.1
 CPU_CAP_KHZ=800000
 CPU_FULL_KHZ=1400000
 WEEKLY_REBOOT=1
+CHARGE_MAX_MV=0
 NAV_PX=0
 [ -f "$CONF" ] && . "$CONF"
 
@@ -231,6 +233,21 @@ weekly_reboot() {
   reboot
 }
 
+# The kernel's driver puts the charger chip back to 4.20 V (a full battery)
+# every time it starts charging afresh: at boot, when the cable goes in, and
+# when it tops up. So the lower voltage is looked at every ten seconds and
+# set again when it has gone.
+charge_cap() {
+  [ "$IS_EMULATOR" = "0" ] || return
+  [ "$CHARGE_MAX_MV" -ge 3900 ] 2>/dev/null && [ "$CHARGE_MAX_MV" -lt 4200 ] || return
+  [ -x "$DIR/chargecap" ] || return
+  local now
+  now="$("$DIR/chargecap" float 2>/dev/null)"
+  # Whole steps of 20 mV: the chip may hold a little less than was asked.
+  [ -n "$now" ] && [ "$now" -le "$CHARGE_MAX_MV" ] && return
+  log "charge voltage was ${now:-unreadable} mV, now $("$DIR/chargecap" float "$CHARGE_MAX_MV" 2>&1) mV"
+}
+
 # ---------- main ----------
 
 mkdir -p "$DIR"
@@ -257,6 +274,7 @@ while true; do
     if screen_is_on; then cpu_apply full; else cpu_apply capped; fi
     # Rules can be wiped when the network restarts. Put them back if missing.
     iptables -C OUTPUT -j STATPAD_OUT 2>/dev/null || firewall_apply
+    charge_cap
   fi
   if [ $((TICK % 15)) -eq 0 ]; then
     heal_app

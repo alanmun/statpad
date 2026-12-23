@@ -8,11 +8,11 @@ Read from the ROM author's kernel source (`html6405/android_kernel_samsung_smdk4
 
 - The driver exposes no on/off control for charging.
 - The only charging-related controls it accepts are `batt_current_now` and `siop_activated`. Both only choose between two charge speeds (about 450 mA and full speed). Neither stops charging.
-- So the 40% to 80% hold cannot be done by the root script on this kernel. The fallback in the handoff doc applies: a smart plug.
+- So the kernel's own controls cannot hold the charge below full. The first conclusion was a smart plug. On 23 December a way around the kernel was found: see "Charge limit through the charger chip" below.
 
 This came from reading source. It was confirmed on the tablet on 22 December 2026.
 
-A consequence to plan for: the firewall lets the tablet talk to the dashboard host only. So the host has to be the one that switches the plug, using the battery level the tablet reports to it. Nothing for that is built yet.
+The smart plug plan, and the question of what would switch it, is dropped unless the chip route fails.
 
 ## What the emulator proved
 
@@ -83,7 +83,7 @@ Checked on the new system:
 
 | Checked | Result |
 | --- | --- |
-| Charging switch | None, as the source said. `/sys/class/power_supply/battery/` has only `batt_current_now` and `siop_activated` to write. A smart plug is needed. |
+| Charging switch | None, as the source said. `/sys/class/power_supply/battery/` has only `batt_current_now` and `siop_activated` to write. A smart plug looked necessary, until the chip route below. |
 | Sensors present | Accelerometer (LSM330DLC), gyroscope, compass, light sensor (AL3201). None is a wake-up sensor, so bump wake with the screen off depends on the app keeping the CPU awake. Not yet tested. |
 | Cameras present | Two, back and front. Not yet opened. |
 | CPU speeds | 100 MHz to 1800 MHz in steps of 100. Governor `pegasusq`, which switches unused cores off by itself. |
@@ -180,3 +180,30 @@ Read over USB at 01:38 after about 16 hours plugged in:
 The fuel gauge chip keeps its own estimate, readable as root from `/sys/class/power_supply/battery/fg_capacity`. On 23 December it read `0x2eee 0x315e 0x3154 0x2e90`. Taking the first value as the chip's learned full capacity in half-milliamp-hours (the usual reading for this chip; the field order is from memory of the kernel source, not checked): 6007 mAh, about 86% of the 7000 mAh it was sold with. The second and third values come out higher (about 6300 mAh), so the chip has not settled yet. It refines the number over full charge and discharge cycles and has had very few since 2014. Read it as "roughly 85 to 90%", not as a measurement.
 
 Also seen: on a PC's USB port the battery was draining slightly (about 90 mA) with the screen on. A PC port gives too little current. The wall charger is what it should live on.
+
+## Charge limit through the charger chip, 23 December 2026
+
+The charger chip (Summit SMB347, I2C bus 13, address 0x06) can be reached as root through `/dev/i2c-13`, past the kernel driver. The driver's source shows it sets the chip's "float voltage", the voltage the battery is charged to, to 4.20 V every time it starts charging (register 0x03, value 0x63). Lowering that register makes the chip stop at a lower voltage. `tablet/chargecap` is a small tool that does only this, and the root script uses it (`CHARGE_MAX_MV`, set to 4000).
+
+Why the voltage, not "stop at 80% and start at 70%": the chip keeps powering the tablet from the cable while it holds the battery at the set voltage, so the battery is not cycled up and down all day.
+
+Seen on the tablet, on a PC's USB port with the screen on:
+
+| Checked | Result |
+| --- | --- |
+| The chip's registers | Match the driver's source exactly, so the source is the right one for this kernel |
+| Writing 4.00 V | Accepted. Within a minute the chip reported that it had stopped charging (the battery was at 4.10 V, above the new target) |
+| The tablet's power with charging stopped | Still fed from the cable: the battery gave up only about 100 mA, the same as before the change. A PC port is too weak for the screen, with or without the limit |
+| The kernel driver's reaction | None in the six minutes watched. It still says "charging", "not full", and left the register alone |
+| The root script | With the chip put back to 4.20 V by hand, the script set it to 4.00 V again within seconds of starting, and logged it. It looks every ten seconds |
+| The tool's guard | Refuses anything outside 3.90 to 4.20 V |
+
+Not yet known, because it takes hours and a wall charger:
+
+- Which battery percentage 4.00 V turns out to be. About 80% is expected. The battery line in settings will show it.
+- That the battery then sits still at that level, with next to no current in or out.
+- What the chip's "error" flag does. While the battery is above the target the chip reports a battery-too-high fault (status 0x3d reads 0x61). It should clear once the battery has come down to 4.00 V. The driver ignores the flag.
+- How long the battery takes to come down. On a wall charger the tablet runs from the cable, so a full battery only drifts down slowly. Unplugging it for an hour or two once gets it there.
+- How the kernel driver behaves over days. It will sometimes restart charging and put 4.20 V back. The script corrects that within ten seconds, and `root.log` gains a "charge voltage was 4200 mV" line each time. Many of those lines a day would be worth a look.
+
+A restart of the tablet, or pulling the cable, puts the chip back to 4.20 V until the root script runs again, about 15 seconds after boot.
