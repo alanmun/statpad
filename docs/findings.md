@@ -166,3 +166,11 @@ If crashes come back at 1.4 GHz, look next at the 12-year-old battery sagging un
 - After the fix, in the dark room: the screen settled at 53 of 255 and stayed there for the 90 seconds it was watched, with no further correction in the log.
 - Motion wake in a dark room is not expected to work. The camera cannot see there, which is the decided way the tablet stays asleep at night (see the handoff doc). A bump still wakes it. If Alan meant the screen did not wake, that is this, not a fault.
 - Still to see by hand: a slider drag with the new build, and whether 53 of 255 is the right level for the dark.
+
+## Overnight on the charger, 23 December 2026
+
+Read over USB at 01:38 after about 16 hours plugged in:
+
+- Up 12 hours 52 minutes with no crash and no app restart since the last install at 17:16.
+- Battery at 100%, health reported as good, 4.109 V, 28.6 °C. Over the whole log the battery stayed between 25.7 and 31.9 °C.
+- On this, Alan decided to keep the original battery and run unattended (see the handoff doc).

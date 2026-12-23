@@ -7,7 +7,7 @@ Dec 15, 2026 · @Alan
 An old Samsung tablet is becoming an always-on shelf dashboard that shows calendar and weather. This doc records every decision so far, so an agent with USB access to the tablet from Alan's PC can build it.
 
 - Owner: Alan. He rents, prefers reusing hardware over buying new, and wants nothing he has to maintain by hand.
-- Current state (2026-12-22): the tablet is flashed (LineageOS 16.0, TWRP, Magisk) and runs the dashboard by itself, with no other machine involved. It still has its original battery. See [findings.md](findings.md) for what has been checked.
+- Current state (2026-12-22): the tablet is flashed (LineageOS 16.0, TWRP, Magisk) and runs the dashboard by itself, with no other machine involved. It keeps its original battery (see Battery and power). See [findings.md](findings.md) for what has been checked.
 - Status labels: **Decided** means settled with Alan. **Proposed** means recommended but not confirmed by him. **Open** means unknown.
 - Companion files Alan holds: the UI spec v1.0 text and three rough mockups (`01-sketch-hourly-expanded.png`, `02-pixel-theme.png`, `03-state-exploration.png`). Ask him for them. Where this doc and the spec differ, this doc is newer.
 - The agent builds custom software. No paid kiosk app is used.
@@ -37,18 +37,17 @@ Confirmed state:
 
 ## Battery and power
 
-The original battery is untrusted and must be replaced before the tablet runs unattended. It sat fully drained for about 12 years, which can damage a lithium cell internally even when it still charges and looks normal.
+The tablet runs unattended on its original battery (Alan, 2026-12-23). The battery sat fully drained for about 12 years, which can damage a lithium cell internally even when it still charges and looks normal, so it is watched, not trusted blindly. What the decision rests on: no swelling, and about 16 hours on the charger at 100% with the battery between 25.7 and 31.9 °C and Android reporting its health as good. This replaces the earlier rule that it must be replaced first and charged only with someone in the room.
 
 Decided:
 
-- Until the battery is replaced, charge only while someone is in the room, on a surface that cannot burn. Unplug if it gets hot, bulges, hisses or smells.
-- Prove the whole build on the old battery first, then buy the new one. Do not buy before the tablet has been flashed and has run the dashboard.
-- Replacement part is SP3676B1A. Alan's pick is the NewPower99 GT-N8013 kit, about $40, with tools and a one-year guarantee. Generic packs run $15 to $25.
+- Keep it on a surface that cannot burn. Unplug it and replace the battery if it gets hot, bulges, hisses or smells, or if the screen starts to lift.
+- No new battery is bought while the old one behaves. If it is ever needed: the part is SP3676B1A. Alan's earlier pick was the NewPower99 GT-N8013 kit, about $40, with tools and a one-year guarantee. Generic packs run $15 to $25.
 - Do not buy packs sold as genuine Samsung OEM. They are old stock with the same age problem.
 - The tablet runs on mains power from a wall outlet. Reuse the original 30-pin cable and 2 A charger if they stay cool.
 - Hold the charge between about 40% and 80% instead of sitting at 100%. First choice is a root script, if the kernel exposes a charging switch. Fallback is a smart plug, about $10. The kernel has no such switch (see findings), so it is the smart plug. Open: what switches the plug, now that the tablet is its own host and there is no always-on machine.
-- Recycle the old pack at a battery or e-waste drop-off. Never bin it.
-- Check for swelling about once a month: lay the tablet face down on a flat table and see if it rocks.
+- If the pack is ever swapped, recycle the old one at a battery or e-waste drop-off. Never bin it.
+- Check for swelling every couple of months: lay the tablet face down on a flat table and see if it rocks.
 
 Power draw estimates, not measured: 3 to 4 W with the screen on, 1 to 1.5 W with the screen off and the camera watching, 0.1 to 0.2 W fully asleep.
 
@@ -341,8 +340,8 @@ Build in this order. The battery is bought only after the tablet has been flashe
 4. Write the root startup script: firewall, charge limit if available, CPU cap, disabled apps, navigation bar removed.
 5. Build a first dashboard page: static, read-only, clock, agenda and weather in the agreed layout.
 6. Build the kiosk app MVP: web view as home app, camera sampling, 30 minute hold, bump wake, tap guard, watchdog, 4:00 am restart, log file.
-7. Run it for an hour with someone in the room, on the old battery.
-8. Buy and fit the new battery. Recycle the old one.
+7. Run it for an hour with someone in the room, on the old battery. Done, and then some: see the battery section.
+8. ~~Buy and fit the new battery.~~ Dropped on 2026-12-23 unless the old one misbehaves.
 9. Place it on the shelf and run for a week. Read the log and tune.
 10. Build the full UI from the spec and the changes above: interactions, theme, boil, decorations, critical mode.
 11. Later, if wanted: microphone wake, second theme.
@@ -350,9 +349,9 @@ Build in this order. The battery is bought only after the tablet has been flashe
 Steps only Alan can do:
 
 - Hold the button combo for download mode.
-- Swap the battery.
+- Swap the battery, if it ever comes to that.
 - Place the tablet and route the cable.
 - Change router settings.
 - Buy parts.
 
-Expected spend is about $50: roughly $40 for the battery and $10 for a smart plug if software charge limiting is not possible. Software costs nothing.
+Expected spend is now about $10, for a smart plug if one is used. The $40 battery is only bought if the old one misbehaves. Software costs nothing.
