@@ -100,3 +100,7 @@ These stand in for decisions Alan has not made yet. Each is easy to swap.
 | Charge limit: 4.00 V, which settled at 80% | `tablet/statpad.conf.example` |
 | Proposed UI ideas (countdown, sun or moon by the clock, faster boil when urgent) | `PROPOSED` at the top of `host/public/app.js` |
 | Microphone wake: left out | Not built. The app does not ask for the microphone. |
+
+## License
+
+MIT, see [LICENSE](LICENSE). The fonts in `host/public/fonts` keep their own licenses, in `OFL.txt` and `TWEMOJI-LICENSE.txt` in that folder.
