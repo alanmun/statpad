@@ -22,9 +22,9 @@ const US_STATES = {
   WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
 };
 
-// The lookup service only matches a bare place name, so "Arlington VA" finds
+// The lookup service only matches a bare place name, so "Springfield MO" finds
 // nothing. This splits what was typed into the name and an optional hint
-// ("VA", "Virginia", "France") used to pick among places with the same name.
+// ("MO", "Missouri", "France") used to pick among places with the same name.
 export function parseQuery(text) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (clean.includes(',')) {

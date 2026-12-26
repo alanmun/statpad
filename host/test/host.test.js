@@ -203,18 +203,18 @@ test('store: a take-shelter warning asks the tablet to wake', async () => {
 
 // ---------- weather locations ----------
 
-const ARLINGTONS = {
+const SPRINGFIELDS = {
   results: [
-    { name: 'Arlington', admin1: 'Texas', country: 'United States', country_code: 'US', latitude: 32.73569, longitude: -97.10807, timezone: 'America/Chicago' },
-    { name: 'Arlington', admin1: 'Virginia', country: 'United States', country_code: 'US', latitude: 38.88101, longitude: -77.10428, timezone: 'America/New_York' },
-    { name: 'Arlington', admin1: 'Massachusetts', country: 'United States', country_code: 'US', latitude: 42.41537, longitude: -71.15644, timezone: 'America/New_York' },
+    { name: 'Springfield', admin1: 'Illinois', country: 'United States', country_code: 'US', latitude: 39.80172, longitude: -89.64371, timezone: 'America/Chicago' },
+    { name: 'Springfield', admin1: 'Missouri', country: 'United States', country_code: 'US', latitude: 37.21533, longitude: -93.29824, timezone: 'America/Chicago' },
+    { name: 'Springfield', admin1: 'Massachusetts', country: 'United States', country_code: 'US', latitude: 42.10148, longitude: -72.58981, timezone: 'America/New_York' },
   ],
 };
-const PITTSBURGH = { name: 'Pittsburgh', region: 'Pennsylvania', lat: 40.4406, lon: -79.9959, tz: 'America/New_York' };
+const DENVER = { name: 'Denver', region: 'Colorado', lat: 39.7392, lon: -104.9847, tz: 'America/Denver' };
 
 test('locations: a typed state or country is split off as a hint', () => {
-  assert.deepEqual(parseQuery('Arlington VA'), { name: 'Arlington', hint: 'VA' });
-  assert.deepEqual(parseQuery('arlington, virginia'), { name: 'arlington', hint: 'virginia' });
+  assert.deepEqual(parseQuery('Springfield MO'), { name: 'Springfield', hint: 'MO' });
+  assert.deepEqual(parseQuery('springfield, missouri'), { name: 'springfield', hint: 'missouri' });
   assert.deepEqual(parseQuery('  New   York '), { name: 'New York', hint: '' });
   assert.deepEqual(parseQuery('Paris, France'), { name: 'Paris', hint: 'France' });
   // "La" is a state code, but a two-word name ending in a real word stays whole.
@@ -223,14 +223,14 @@ test('locations: a typed state or country is split off as a hint', () => {
 
 test('locations: the hint picks the right place among same-named ones', async () => {
   const seen = [];
-  const fetchImpl = async (url) => { seen.push(String(url)); return { ok: true, json: async () => ARLINGTONS }; };
-  const va = await searchPlaces('Arlington VA', fetchImpl);
-  assert.equal(va.length, 1);
-  assert.equal(va[0].region, 'Virginia');
-  assert.match(seen[0], /name=Arlington&/);
-  assert.equal((await searchPlaces('Arlington', fetchImpl)).length, 3);
+  const fetchImpl = async (url) => { seen.push(String(url)); return { ok: true, json: async () => SPRINGFIELDS }; };
+  const mo = await searchPlaces('Springfield MO', fetchImpl);
+  assert.equal(mo.length, 1);
+  assert.equal(mo[0].region, 'Missouri');
+  assert.match(seen[0], /name=Springfield&/);
+  assert.equal((await searchPlaces('Springfield', fetchImpl)).length, 3);
   // A hint that matches nothing shows everything instead of an empty list.
-  assert.equal((await searchPlaces('Arlington, Narnia', fetchImpl)).length, 3);
+  assert.equal((await searchPlaces('Springfield, Narnia', fetchImpl)).length, 3);
   assert.deepEqual(await searchPlaces('A', fetchImpl), []);
 });
 
@@ -280,20 +280,20 @@ test('locations: choosing one refetches weather for it and keeps the home clock 
   const base = `http://127.0.0.1:${server.address().port}`;
   const post = (body) => fetch(`${base}/api/location`, { method: 'POST', body });
   try {
-    const res = await post(JSON.stringify(PITTSBURGH));
+    const res = await post(JSON.stringify(DENVER));
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.place, 'Pittsburgh');
+    assert.equal(data.place, 'Denver');
     assert.equal(data.tz, 'America/Chicago', 'the clock stays on home time');
-    assert.deepEqual(data.locations.recent.map((r) => r.name), ['Pittsburgh', 'Chicago']);
+    assert.deepEqual(data.locations.recent.map((r) => r.name), ['Denver', 'Chicago']);
     assert.deepEqual(data.placeholders, ['calendar']);
-    assert.ok(asked.some((u) => u.includes('latitude=40.4406') && u.includes('America%2FNew_York')));
-    assert.ok(asked.some((u) => u.includes('alerts/active?point=40.4406,-79.9959')));
+    assert.ok(asked.some((u) => u.includes('latitude=39.7392') && u.includes('America%2FDenver')));
+    assert.ok(asked.some((u) => u.includes('alerts/active?point=39.7392,-104.9847')));
 
     assert.equal((await post('{"name":"x","lat":500,"lon":0,"tz":"UTC"}')).status, 400);
     assert.equal((await post('not json')).status, 400);
     assert.equal((await post('x'.repeat(5000))).status, 400);
-    assert.equal((await (await fetch(`${base}/api/dashboard`)).json()).place, 'Pittsburgh');
+    assert.equal((await (await fetch(`${base}/api/dashboard`)).json()).place, 'Denver');
   } finally {
     server.close();
   }
@@ -352,31 +352,31 @@ test('locations: one can be thrown away, but never the last', async () => {
   const store = createStore(config, { fetchImpl, log: () => {} });
   await store.refreshAll();
   const chicago = store.snapshot().locations.current;
-  await store.setLocation(PITTSBURGH);
-  await store.setLocation({ name: 'Arlington', region: 'Virginia', lat: 38.881, lon: -77.1043, tz: 'America/New_York' });
+  await store.setLocation(DENVER);
+  await store.setLocation({ name: 'Springfield', region: 'Missouri', lat: 37.2153, lon: -93.2982, tz: 'America/Chicago' });
   const names = () => store.snapshot().locations.recent.map((r) => r.name);
-  assert.deepEqual(names(), ['Arlington', 'Pittsburgh', 'Chicago']);
+  assert.deepEqual(names(), ['Springfield', 'Denver', 'Chicago']);
 
   // Throwing away one that is not in use changes nothing else and fetches nothing.
   asked.length = 0;
   assert.equal(await store.forgetLocation(chicago), 'other');
-  assert.deepEqual(names(), ['Arlington', 'Pittsburgh']);
+  assert.deepEqual(names(), ['Springfield', 'Denver']);
   assert.equal(asked.length, 0);
 
   // Throwing away the one in use hands over to the next and fetches its weather.
-  assert.equal(await store.forgetLocation({ name: 'Arlington', lat: 38.881, lon: -77.1043, tz: 'America/New_York' }), 'current');
-  assert.deepEqual(names(), ['Pittsburgh']);
-  assert.ok(asked.some((u) => u.includes('latitude=40.4406')));
-  assert.equal(store.snapshot().place, 'Pittsburgh');
+  assert.equal(await store.forgetLocation({ name: 'Springfield', lat: 37.2153, lon: -93.2982, tz: 'America/Chicago' }), 'current');
+  assert.deepEqual(names(), ['Denver']);
+  assert.ok(asked.some((u) => u.includes('latitude=39.7392')));
+  assert.equal(store.snapshot().place, 'Denver');
 
-  assert.equal(await store.forgetLocation(PITTSBURGH), null, 'the last one stays');
+  assert.equal(await store.forgetLocation(DENVER), null, 'the last one stays');
   assert.equal(await store.forgetLocation(chicago), null, 'already gone');
 
   const server = createServer(store).listen(0);
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     await store.setLocation(chicago);
-    const res = await fetch(`${base}/api/location/forget`, { method: 'POST', body: JSON.stringify(PITTSBURGH) });
+    const res = await fetch(`${base}/api/location/forget`, { method: 'POST', body: JSON.stringify(DENVER) });
     assert.equal(res.status, 200);
     assert.deepEqual((await res.json()).locations.recent.map((r) => r.name), ['Chicago']);
     assert.equal((await fetch(`${base}/api/location/forget`, { method: 'POST', body: JSON.stringify(chicago) })).status, 400);
