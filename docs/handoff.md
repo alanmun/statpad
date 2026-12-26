@@ -202,6 +202,8 @@ How to read the log after a week: many watchdog restarts means the camera needs 
 
 The look is a dark, hand-drawn, game-inspired dashboard, with the clock and calendar on the left 40% and weather on the right 60%. Alan's UI spec v1.0 is the base document. This section summarises it, and the next section lists changes made after it.
 
+A light look was added on 26 December 2026 (Alan: "a light mode too that works during the day", as an option Auto/Light/Dark). Light is dark ink on warm paper, with deeper versions of the pastels. Auto, the default, is light while the sun is up at the weather location and dark otherwise. The choice is in the settings drawer under "Look".
+
 Art direction, decided:
 
 - Inspiration is the game OMORI. Borrow the feel only. No characters, sprites, game assets or the game's custom font.
@@ -299,7 +301,7 @@ These were considered and dropped. Do not bring them back without asking Alan.
 | In-wall cable kit | Alan rents. |
 | Sleep schedule as the default | Alan does not want a schedule to maintain. Optional only. |
 | Fake-off black screensaver | The backlight still glows at night. |
-| Camera for brightness sensing | The dedicated light sensor does this already. |
+| Camera for brightness sensing | The dedicated light sensor does this already. Open again since 26 December 2026: in the basement the sensor reads zero in dim daylight, the same as at night (see findings). Ask Alan before building it. |
 | Running with no battery | The tablet will not boot without one. |
 | Jump-starting the old cell from another power source | Unsafe on a deeply drained cell. |
 | Game assets, characters or the game's font | Style inspiration only. |

@@ -244,8 +244,32 @@ charge_cap() {
   local now
   now="$("$DIR/chargecap" float 2>/dev/null)"
   # Whole steps of 20 mV: the chip may hold a little less than was asked.
-  [ -n "$now" ] && [ "$now" -le "$CHARGE_MAX_MV" ] && return
-  log "charge voltage was ${now:-unreadable} mV, now $("$DIR/chargecap" float "$CHARGE_MAX_MV" 2>&1) mV"
+  if [ -z "$now" ] || [ "$now" -gt "$CHARGE_MAX_MV" ]; then
+    log "charge voltage was ${now:-unreadable} mV, now $("$DIR/chargecap" float "$CHARGE_MAX_MV" 2>&1) mV"
+    return
+  fi
+  charge_restart
+}
+
+# Once the chip has finished a charge it never starts another by itself, and
+# the kernel's driver only starts one for a battery it believes is full, which
+# a battery held at 80% never is. Seen on 24 and 25 December: on a weak USB
+# port the battery fell from 98% to 46% while plugged in and was not charged
+# again until the cable was pulled and put back. So when the battery has
+# sagged well under the target, the cable is in and no current is going in, a
+# new charge is started here. At most once in ten minutes.
+CHARGE_RESTARTED=0
+charge_restart() {
+  local supply=/sys/class/power_supply mv up
+  [ "$(cat $supply/ac/online 2>/dev/null)" = "1" ] || [ "$(cat $supply/usb/online 2>/dev/null)" = "1" ] || return
+  mv=$(($(cat $supply/battery/voltage_now 2>/dev/null || echo 0) / 1000))
+  [ "$mv" -gt 0 ] && [ "$mv" -lt $((CHARGE_MAX_MV - 100)) ] || return
+  [ "$("$DIR/chargecap" charging 2>/dev/null)" = "0" ] || return
+  up="$(cut -d. -f1 /proc/uptime)"
+  [ $((up - CHARGE_RESTARTED)) -ge 600 ] || return
+  CHARGE_RESTARTED=$up
+  "$DIR/chargecap" restart
+  log "battery at ${mv} mV and not charging, started a new charge"
 }
 
 # ---------- main ----------

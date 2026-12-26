@@ -176,7 +176,10 @@ object BrightnessMemory : SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        val reading = event.values[0]
+        // This tablet's sensor reports -1 when it sees no light at all. That
+        // is a reading of zero, not a missing reading: taking it as missing
+        // stopped every correction and every save in a dark spot.
+        val reading = maxOf(0f, event.values[0])
         // Evened out a little, so one flicker of the sensor changes nothing.
         lux = if (lux < 0f) reading else lux * 0.7f + reading * 0.3f
         val now = SystemClock.elapsedRealtime()

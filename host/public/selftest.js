@@ -153,6 +153,29 @@
     document.getElementById('drawer').style.transition = 'none';
     window.statpad.openDrawer(true);
     var d = document.getElementById('drawer').getBoundingClientRect();
+    // The look, tried before the drag below, which mutes taps for a moment: light is ink on paper, dark is the reverse, and each button works.
+    var lookProblems = [];
+    var bright = function (color) {
+      var n = color.match(/\d+/g);
+      return n ? Number(n[0]) + Number(n[1]) + Number(n[2]) : -1;
+    };
+    var tapLook = function (name) {
+      var b = document.querySelector('[data-theme="' + name + '"]');
+      if (!b) { lookProblems.push('no ' + name + ' button'); return; }
+      b.click();
+      var on = document.querySelector('[data-theme].on');
+      if (!on || on.getAttribute('data-theme') !== name) lookProblems.push(name + ' is not marked after tapping it');
+    };
+    var before = window.statpad.state.theme;
+    tapLook('light');
+    var paper = bright(getComputedStyle(document.body).backgroundColor);
+    var ink = bright(getComputedStyle(document.body).color);
+    if (!(paper > 600 && ink < 200)) lookProblems.push('light look is not dark ink on a pale page: page ' + paper + ', ink ' + ink);
+    tapLook('dark');
+    paper = bright(getComputedStyle(document.body).backgroundColor);
+    ink = bright(getComputedStyle(document.body).color);
+    if (!(paper < 60 && ink > 600)) lookProblems.push('dark look is not pale ink on a dark page: page ' + paper + ', ink ' + ink);
+    tapLook(before);
     var locProblems = [];
     if (!document.querySelectorAll('#loc-recent .loc-btn').length) locProblems.push('no saved location buttons');
     if (!document.querySelector('#loc-recent .loc-btn.on')) locProblems.push('current location is not marked');
@@ -172,6 +195,7 @@
     if (document.querySelectorAll('#loc-recent .loc-btn').length !== saved.length) locProblems.push('a short drag removed a place');
     if (document.querySelectorAll('[data-boil]').length !== 4) locProblems.push('expected four boil choices');
     results.push({ label: 'location picker', problems: locProblems, saved: document.querySelectorAll('#loc-recent .loc-btn').length });
+    results.push({ label: 'look', problems: lookProblems });
     results.push({ label: 'drawer', height: Math.round(d.height), rows: document.querySelectorAll('.set-row').length, problems: document.getElementById('drawer').classList.contains('open') ? [] : ['drawer did not open'] });
     // Mess everything up, reset, and the screen must be back at rest.
     // The drag above mutes clicks for a moment, as it should. Wait it out.

@@ -216,3 +216,32 @@ Nine hours on a PC's USB port, the PC switched off (the port kept giving power: 
 - The battery went from 100% to 98% in the first hour, with the screen still on, and then stayed at 98% for eight hours with the screen off. So with charging stopped the tablet does run from the cable and leaves the battery alone, as hoped.
 - That also means the battery will not come down to the 4.00 V target by itself. It read 4.08 V, and the chip's battery-too-high flag was still set. It needs to run unplugged once, for an hour or two.
 - Up 22 hours with no crash. The app's 4:00 am restart ran. Battery between 25.9 and 29.6 °C.
+
+## 26 December 2026: four days on the shelf
+
+Read over USB after 3 days 23 hours up without a crash or restart.
+
+### The charge limit holds at 80%
+
+- Alan ran the battery down and plugged it into a charger on 25 December at 17:00. It charged from 46% to 80% by 02:00 and then sat at 80% for the ten hours until it was read: 3.96 V, no current in or out, and the chip's battery-too-high flag cleared.
+- The kernel driver put 4.20 V back only when the cable went in (twice), and the root script corrected it within ten seconds each time.
+- A gap was found and closed. On 24 and 25 December, on a PC's weak USB port, the battery fell from 98% to 46% while plugged in and was never charged again until the cable was pulled and put back. Cause: the chip does not start a new charge by itself once one has finished, and the driver only starts one for a battery it believes is full. The root script now starts a new charge when the cable is in, no current is going in and the battery is more than 0.1 V under the target, at most once in ten minutes (`chargecap restart`). The restart was tried by hand: the chip went back to charging and kept the 4.00 V limit. The automatic trigger has not fired yet, because the battery has not sagged since.
+
+### One freeze
+
+Alan found the dashboard frozen and it came back with the settings drawer open. The log has one matching moment: 25 December 17:01:07, a single frame that took 1950 ms as the drawer opened, 36 seconds after the screen woke and about 30 seconds after the charger was plugged in. It is the only frame over one second in 246 measured touches since 22 December. Android's own logs had rolled over, so the cause is not known. The volume keys were not registered during it.
+
+So that the next one names its cause, the app now writes a `stall` line when its main thread stops answering for 1.5 seconds, with what it was doing, and when a call the page waits on takes over 0.3 seconds. The page writes `page stuck` when its one-second timer comes back more than three seconds late.
+
+### The light sensor reads zero in the basement
+
+Alan: the brightness is "consistently slightly too dark", and "the next day it goes back to making the same mistake".
+
+- Where the tablet now sits, the light sensor's raw value is a flat 0 at noon. Alan describes the room then as dim daylight, enough to move about and type by. Handled near a lamp on 25 December it read 95 to 103, so the sensor works. Its bottom end is simply too coarse for this room.
+- The sensor reports that zero as -1. The app took a negative value as "no reading yet", so with the sensor at zero it made no corrections and saved nothing from the slider. That was the bug: 0 corrections on 26 December and two slider moves not saved. Fixed, a negative reading now counts as zero.
+- Saved points were then set over USB to "0 lux means 107" (the 64% Alan had just chosen for this light) and "91 lux means 255". His older "6 lux means 255" point was dropped, since it would have made the screen jump between the two on sensor noise. After the app restarted the level went to 107 and stayed.
+- What this cannot fix: dim daylight and night both read zero here, so the screen will be as bright at night as in the day. Telling them apart needs another signal. The camera, which the app already reads every 1.5 seconds, is the obvious one. That option was rejected earlier because the light sensor was thought enough. Alan has been asked.
+
+### Light look
+
+Added, see the handoff doc. Checked by the page's self-test only (the "look" step taps each choice and checks that light is dark ink on a pale page and dark the reverse; all 13 steps pass). Text contrast against the paper, worked out from the colors: ink 15.5, dim text 5.1, lavender 6.1, red 4.7, heading blue 4.6. Not yet looked at by a person on the tablet.

@@ -35,6 +35,7 @@
     failures: 0,
     lastTouch: 0,
     boilMs: 400,
+    theme: 'auto',       // auto, light or dark
     decorSet: '',
     drawerOpen: false,
     stripDay: '',
@@ -43,9 +44,28 @@
   try {
     var saved = JSON.parse(localStorage.getItem('statpad.settings') || '{}');
     if (typeof saved.boilMs === 'number') state.boilMs = saved.boilMs;
+    if (saved.theme === 'auto' || saved.theme === 'light' || saved.theme === 'dark') state.theme = saved.theme;
     var cached = localStorage.getItem('statpad.data');
     if (cached) state.data = JSON.parse(cached);
   } catch (e) { /* a broken cache is simply ignored */ }
+
+  // The light look is for daytime. On "auto" the page is light while the sun
+  // is up where the weather is for, and dark otherwise. Before any weather has
+  // arrived, 7 in the morning to 7 in the evening counts as day.
+  function applyTheme() {
+    var light = state.theme === 'light';
+    if (state.theme === 'auto') {
+      var current = state.data && state.data.weather && state.data.weather.current;
+      if (current && typeof current.isDay === 'boolean') {
+        light = current.isDay;
+      } else {
+        var hour = new Date().getHours();
+        light = hour >= 7 && hour < 19;
+      }
+    }
+    document.documentElement.classList.toggle('light', light);
+  }
+  applyTheme();
 
   function esc(text) {
     return String(text).replace(/[&<>"]/g, function (c) {
@@ -103,6 +123,7 @@
       $('date').textContent = dateFormat.format(now);
       // The minute changed: event countdowns and "next" markers move too.
       renderAgenda();
+      applyTheme();
     }
   }
 
@@ -786,7 +807,7 @@
   // ---------- settings drawer ----------
 
   function saveSettings() {
-    try { localStorage.setItem('statpad.settings', JSON.stringify({ boilMs: state.boilMs })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem('statpad.settings', JSON.stringify({ boilMs: state.boilMs, theme: state.theme })); } catch (e) { /* ignore */ }
   }
 
   function kioskSettings() {
@@ -1074,6 +1095,11 @@
       rows += '<button type="button" class="btn' + (state.boilMs === c[1] ? ' on' : '') + '" data-boil="' + c[1] + '">' + c[0] + '</button>';
     });
     rows += '</div>';
+    rows += '<div class="set-row"><span class="set-label">Look</span>';
+    [['Auto', 'auto'], ['Light', 'light'], ['Dark', 'dark']].forEach(function (c) {
+      rows += '<button type="button" class="btn' + (state.theme === c[1] ? ' on' : '') + '" data-theme="' + c[1] + '">' + c[0] + '</button>';
+    });
+    rows += '</div>';
     var units = state.data && state.data.settings ? state.data.settings.units : '';
     rows += '<div class="set-row"><span class="set-label">Temperature</span>' +
       '<button type="button" class="btn' + (units === 'fahrenheit' ? ' on' : '') + '" data-units="fahrenheit">°F</button>' +
@@ -1113,6 +1139,7 @@
   // ---------- data ----------
 
   function renderAll() {
+    applyTheme();
     renderWeather();
     renderAgenda();
     renderEvent();
@@ -1204,6 +1231,14 @@
         renderAll();
         renderDrawer();
       });
+      return;
+    }
+    var themeBtn = closestWith(target, 'data-theme');
+    if (themeBtn) {
+      state.theme = themeBtn.getAttribute('data-theme');
+      saveSettings();
+      applyTheme();
+      renderDrawer();
       return;
     }
     var autoBtn = closestWith(target, 'data-bright-auto');
@@ -1323,6 +1358,19 @@
   // ---------- timers ----------
 
   setInterval(renderClock, 1000);
+
+  // A freeze of the page itself leaves a line in the tablet's log. A timer
+  // that should run every second and comes back seconds late means the page
+  // was stuck. Longer gaps are the screen having been off, not a freeze.
+  var lastBeat = Date.now();
+  setInterval(function () {
+    var now = Date.now();
+    var gap = now - lastBeat;
+    lastBeat = now;
+    if (gap > 3000 && gap < 60000 && kiosk && kiosk.note) {
+      try { kiosk.note('page stuck ms=' + gap); } catch (e) { /* ignore */ }
+    }
+  }, 1000);
   setInterval(load, POLL_MS);
   // Puts the screen back to how it looks at rest: today selected, every
   // toggle button released, settings shut, the day strip starting at tomorrow

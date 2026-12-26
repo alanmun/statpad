@@ -97,6 +97,6 @@ These stand in for decisions Alan has not made yet. Each is easy to swap.
 | Handwriting font: Patrick Hand (open license), renamed | `tools/make-boil-fonts.py` rebuilds the three boil copies from any font |
 | Time server: Cloudflare, by address | `tablet/statpad.conf.example` |
 | CPU cap: 800 MHz while the screen is off | `tablet/statpad.conf.example` |
-| Charge limit: 4.00 V, expected to be about 80% | `tablet/statpad.conf.example` |
+| Charge limit: 4.00 V, which settled at 80% | `tablet/statpad.conf.example` |
 | Proposed UI ideas (countdown, sun or moon by the clock, faster boil when urgent) | `PROPOSED` at the top of `host/public/app.js` |
 | Microphone wake: left out | Not built. The app does not ask for the microphone. |

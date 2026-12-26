@@ -113,6 +113,7 @@ class KioskService : Service(), SensorEventListener {
 
         EventLog.write("start", "version=${BuildConfig.VERSION_NAME} screen=${if (power.isInteractive) "on" else "off"} watchdog_stage=${watchdog.stage}")
         BrightnessMemory.init(this)
+        StallWatch.start()
         instance = this
         // The tablet is normally its own host. It runs here, in the part of
         // the app that never stops, so data stays fresh while the screen is off.

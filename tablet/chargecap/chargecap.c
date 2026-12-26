@@ -11,6 +11,14 @@
  *   chargecap status       print the chip's registers
  *   chargecap float        print the float voltage in millivolts
  *   chargecap float 4000   set it. Only 3900 to 4200 is accepted.
+ *   chargecap charging     print 1 while current is going into the battery, else 0
+ *   chargecap restart      start a new charge, the way the driver does:
+ *                          charging off, then on again
+ *
+ * Why restart exists: once the chip has finished a charge it does not start
+ * another by itself (the driver switches that off), and the driver only
+ * starts one after a battery it thinks is full has sagged. Held below full,
+ * the battery is never "full", so a battery that drains stays drained.
  *
  * It can only ever lower the voltage from the driver's 4.20 V, never raise
  * it past that. A restart, or unplugging and replugging the charger, puts
@@ -23,6 +31,11 @@
 #define I2C_DEV "/dev/i2c-13"
 #define CHIP 0x06
 #define REG_FLOAT 0x03
+#define REG_COMMAND_A 0x30
+#define CHARGING_OFF 0x80      /* the driver's own two values */
+#define CHARGING_ON 0x82
+#define REG_STATUS_C 0x3d
+#define NOW_CHARGING 0x06      /* 0 none, else pre-charge, fast or taper */
 #define FLOAT_MASK 0x3f        /* 3.50 V + 20 mV per step */
 #define LOWEST_MV 3900
 #define HIGHEST_MV 4200
@@ -112,6 +125,16 @@ void start_c(long *sp) {
         }
         quit(0);
     }
+    if (argc == 2 && same(argv[1], "charging")) {
+        say(reg_read(REG_STATUS_C) & NOW_CHARGING ? "1\n" : "0\n");
+        quit(0);
+    }
+    if (argc == 2 && same(argv[1], "restart")) {
+        reg_write(REG_COMMAND_A, CHARGING_OFF);
+        for (volatile int wait = 0; wait < 20000000; wait++) { }
+        reg_write(REG_COMMAND_A, CHARGING_ON);
+        quit(0);
+    }
     if (argc == 2 && same(argv[1], "float")) {
         say_number(float_mv()); say("\n");
         quit(0);
@@ -131,7 +154,7 @@ void start_c(long *sp) {
         say_number(float_mv()); say("\n");
         quit(0);
     }
-    say("usage: chargecap status | float [millivolts]\n");
+    say("usage: chargecap status | float [millivolts] | charging | restart\n");
     quit(1);
 }
 

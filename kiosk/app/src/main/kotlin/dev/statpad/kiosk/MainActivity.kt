@@ -346,7 +346,7 @@ class MainActivity : Activity() {
         @Volatile private var pendingBrightness = -1
 
         @JavascriptInterface
-        fun getSettings(): String {
+        fun getSettings(): String = StallWatch.timed("settings") {
             val out = JSONObject()
             for (key in Settings.PAGE_KEYS) out.put(key, settings.int(key))
             if (Brightness.allowed(this@MainActivity)) {
@@ -365,7 +365,7 @@ class MainActivity : Activity() {
                     out.put("batteryPlugged", if (battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) 1 else 0)
                 }
             }
-            return out.toString()
+            out.toString()
         }
 
         /**

@@ -1,7 +1,9 @@
 /* statpad dashboard. Written for an old Android WebView (Chrome 66 and up), so
    it avoids newer CSS such as flex gap, inset, clamp and aspect-ratio.
    Colors: black is background, white is information, lavender is selection and
-   ordinary emphasis, red is urgency only, pastels are illustrations. */
+   ordinary emphasis, red is urgency only, pastels are illustrations.
+   The light look (html.light, further down) swaps the same names for ink on
+   paper. Every color on the page comes from one of these names. */
 
 :root {
   --bg: #000;
@@ -13,7 +15,31 @@
   --pink: #f7b7d2;
   --sun: #f6eaa0;
   --sky: #a9c9f5;
+  /* Things that are over: past events, past hours, past days. */
+  --past: #555;
+  --past-edge: #777;
+  --past-ink: #aaa;
+  --hint: #666;
   --depth: 5px;
+}
+
+/* The light look, for daytime: dark ink on warm paper. The pastels become
+   deeper versions of themselves, so thin drawn lines still show on a pale
+   background. Set by applyTheme() in app.js. */
+html.light {
+  --bg: #f6f1e7;
+  --ink: #1a1a1a;
+  --dim: #6a655c;
+  --lav: #5a3fd0;
+  --red: #d21f1f;
+  --mint: #17936b;
+  --pink: #d2478b;
+  --sun: #b87c00;
+  --sky: #2b6cc4;
+  --past: #a39d91;
+  --past-edge: #b0aa9e;
+  --past-ink: #8a857b;
+  --hint: #9a948a;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -90,7 +116,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 #time { position: absolute; left: 0; top: -60px; font-size: 278px; line-height: 1; white-space: nowrap; transform-origin: 0 0; transform: scaleY(1.082); }
 #time.wide { font-size: 231px; transform: scaleY(1.302); }
 #time .colon { margin: 0 -0.02em; }
-/* Black, behind the date and clock and moving with the clock's lower edge. It
+/* Background-colored, behind the date and clock and moving with the clock's lower edge. It
    hides an event that a fast flick carries too far up for a frame. */
 #cover { position: absolute; left: 0; right: 0; top: 0; height: 298px; background: var(--bg); will-change: transform; pointer-events: none; }
 
@@ -119,7 +145,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .ev.urgent { border-color: var(--red); }
 .ev.urgent .ev-time, .ev.urgent .ev-count { color: var(--red); }
 .ev.urgent .ev-title { color: var(--ink); }
-.ev.past .ev-time, .ev.past .ev-title { color: #555; }
+.ev.past .ev-time, .ev.past .ev-title { color: var(--past); }
 .ev.sel { border-color: var(--ink); }
 .ev.sel .ev-time, .ev.sel .ev-title { color: var(--ink); }
 /* Covers the whole weather side while an event is open. */
@@ -137,7 +163,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 }
 .ed-input.ed-title { height: 82px; font-size: 48px; margin: 0 0 16px 0; }
 .ed-input:focus { border-color: var(--lav); }
-.ed-input::placeholder { color: #666; }
+.ed-input::placeholder { color: var(--hint); }
 .ed-row { display: flex; align-items: center; flex-wrap: nowrap; margin-bottom: 8px; }
 .ed-row.wrap { flex-wrap: wrap; }
 /* More choices than one line holds: they run on under each other, lined up. */
@@ -239,7 +265,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
    shape. No hairlines between them and no rounding. */
 .hbar-fill { background: var(--ink); }
 .hbar-hour { font-size: 25px; color: var(--dim); margin-top: 4px; white-space: nowrap; }
-.hbar.past .hbar-fill { background: #555; }
+.hbar.past .hbar-fill { background: var(--past); }
 .hbar.past .hbar-temp { color: var(--dim); }
 .hbar.now .hbar-fill { background: var(--lav); }
 .hbar.now .hbar-temp, .hbar.now .hbar-hour { color: var(--lav); }
@@ -250,7 +276,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
 .dcard svg { margin: 4px 0; color: var(--sky); }
 .dcard .dc-high { font-size: 46px; line-height: 1.05; }
 .dcard .dc-low { font-size: 32px; color: var(--dim); }
-.dcard.past { border-color: #777; box-shadow: 0 var(--depth) 0 #777; color: #aaa; }
+.dcard.past { border-color: var(--past-edge); box-shadow: 0 var(--depth) 0 var(--past-edge); color: var(--past-ink); }
 .dcard.today { border-color: var(--lav); box-shadow: 0 var(--depth) 0 var(--lav); }
 
 /* When the hourly graph is open the selected day shrinks to make room. */
@@ -362,7 +388,7 @@ svg.ic path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-lineca
   -webkit-user-select: text; user-select: text;
 }
 #loc-input:focus { border-color: var(--lav); }
-#loc-input::placeholder { color: #666; }
+#loc-input::placeholder { color: var(--hint); }
 #loc-go { height: 62px; padding: 0 24px; font-size: 30px; }
 .loc-msg { font-size: 28px; color: var(--dim); margin-bottom: 12px; }
 /* Saved places can be flicked away. They follow the finger, so the browser
